@@ -1,0 +1,64 @@
+# Rough price ranges, in dollars, for one ordinary job. Copied by hand on Dec 28, 2026.
+# Rows with area: houston are Houston figures from the page in their source line.
+# Every other row is a US average from HomeGuide's 2026 pages below.
+# low and high are what the page says. The app quotes a narrower range around the middle (app/prices.py),
+# so the top is never more than two thirds above the bottom.
+# These aren't quotes: real prices move with parts, access and time of day.
+sources:
+  plumbing: https://homeguide.com/costs/average-plumbing-estimates
+  electrical: https://homeguide.com/costs/electrical-work-pricing-guide
+  hvac: https://homeguide.com/costs/hvac-repair-cost
+  appliance: https://homeguide.com/costs/appliance-repair-costs
+  handyman: https://homeguide.com/costs/handyman-prices
+  roofing: https://homeguide.com/costs/roof-leak-repair-cost
+jobs:
+  plumbing:
+    toilet_repair: {low: 100, high: 395, label: Toilet repair, area: houston, source: 'https://www.angi.com/articles/how-much-should-toilet-repairs-cost/tx/houston'}
+    toilet_install: {low: 250, high: 750, label: New toilet put in}
+    drain_clog: {low: 50, high: 450, area: houston, source: 'https://www.homeyou.com/tx/plumbing-repair-houston-costs', label: "Clogged sink, tub or shower drain"}
+    sewer_line_cleaning: {low: 90, high: 1000, area: houston, source: 'https://www.homeyou.com/tx/plumbing-repair-houston-costs', label: Main sewer line cleaned out}
+    faucet_replace: {low: 150, high: 350, label: Faucet replaced}
+    garbage_disposal_repair: {low: 100, high: 250, label: Garbage disposal repair}
+    water_heater_repair: {low: 150, high: 700, label: Water heater repair}
+    water_heater_replace: {low: 600, high: 3100, label: Water heater replaced}
+    pipe_leak_accessible: {low: 150, high: 500, label: Leaking pipe that is easy to reach}
+    pipe_leak_hidden: {low: 500, high: 5000, label: Leaking pipe in a wall or ceiling}
+    pipe_burst: {low: 400, high: 2000, label: Burst pipe}
+  electrical:
+    outlet_replace: {low: 120, high: 165, label: Outlet replaced}
+    switch_replace: {low: 80, high: 120, label: Light switch replaced}
+    light_fixture: {low: 133, high: 414, label: Light fixture put in}
+    ceiling_fan: {low: 150, high: 350, label: Ceiling fan put in}
+    panel_upgrade: {low: 1100, high: 2500, label: Electrical panel upgrade}
+    ev_charger: {low: 750, high: 2600, label: Car charger put in}
+    smoke_detector: {low: 90, high: 150, label: Wired smoke detector}
+    electrical_visit: {low: 75, high: 125, label: "Electrician visit to find the fault, repair extra"}
+  hvac:
+    ac_repair: {low: 150, high: 650, label: Air conditioner repair}
+    furnace_repair: {low: 125, high: 480, label: Furnace repair}
+    thermostat_replace: {low: 75, high: 575, label: Thermostat replaced}
+    ac_drain_line: {low: 75, high: 250, label: AC drain line cleared}
+    hvac_tuneup: {low: 70, high: 200, label: Heating or AC tune-up}
+  appliance:
+    refrigerator_repair: {low: 125, high: 500, label: Refrigerator repair}
+    dishwasher_repair: {low: 100, high: 300, label: Dishwasher repair}
+    washer_repair: {low: 100, high: 400, label: Washing machine repair}
+    dryer_repair: {low: 100, high: 300, label: Dryer repair}
+    oven_repair: {low: 150, high: 350, label: Oven repair}
+    stove_repair: {low: 100, high: 300, label: Stove repair}
+    ice_maker_repair: {low: 100, high: 225, label: Ice maker repair}
+  handyman:
+    drywall_repair: {low: 200, high: 800, label: Drywall repair}
+    door_frame_repair: {low: 75, high: 220, label: Door frame repair}
+    door_install: {low: 225, high: 825, label: Door put in}
+    tv_mount: {low: 100, high: 300, label: TV mounted}
+    furniture_assembly: {low: 85, high: 200, label: Furniture put together}
+    shelf_install: {low: 150, high: 500, label: Shelves put up}
+    caulking: {low: 150, high: 300, label: Caulking redone}
+    paint_room: {low: 350, high: 850, label: One room painted}
+    gutter_cleaning: {low: 100, high: 225, label: Gutters cleaned}
+    fence_repair: {low: 200, high: 800, label: Fence or gate repair}
+  roofing:
+    roof_leak_minor: {low: 150, high: 1000, label: "Small roof leak, no water damage"}
+    roof_leak_moderate: {low: 1000, high: 3000, label: Roof leak with some water damage}
+    shingles_replace: {low: 100, high: 300, label: A few shingles replaced}

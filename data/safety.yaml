@@ -1,0 +1,32 @@
+# Fixed safety steps. The server shows these word for word, so the model never writes its own.
+# "source" is where the advice was read on Dec 28, 2026. "ours" is anything stricter than the source.
+# decided: Sean agreed to this answer on that date. awaiting_ok: he hasn't yet.
+gas:
+  steps: >-
+    Leave the house now, on foot, and take everyone with you. Don't look for the leak, and don't use
+    your phone or anything that could spark until you're well away. Then call 911 and CenterPoint
+    Energy's Houston gas leak line, 713-659-2111.
+  source: https://actioncenter.centerpointenergy.com/so-us/resources/what-should-you-do-if-you-smell-natural-gas
+  decided: 2026-12-28  # leave at once, no stove check, never a booking
+carbon_monoxide:
+  steps: >-
+    Get everyone outside into fresh air now, then call 911. Don't look for the cause, and stay out
+    until the fire department says it's safe. If anyone feels sick, tell them you suspect carbon monoxide.
+  source: https://www.cpsc.gov/safety-education/safety-guides/carbon-monoxide/carbon-monoxide-fact-sheet
+  awaiting_ok: true
+electrical:
+  steps: >-
+    Stay away from it, don't touch it, and keep clear of any water near it. If you see smoke, sparks
+    or water reaching the wiring, get everyone out and call 911 from outside. Don't touch the breaker
+    box if you're wet or standing on a wet floor.
+  source: https://www.cpsc.gov/s3fs-public/518.pdf
+  source_water: https://actioncenter.centerpointenergy.com/en-us/resources/stay-safe-during-a-flood-with-these-safety-tips
+  ours: >-
+    The CPSC guide says to stop using a hot or sparking outlet and get an electrician as soon as
+    possible. Calling 911 for sparks is our stricter choice.
+  awaiting_ok: true
+fire:
+  steps: >-
+    Get everyone out now, close doors behind you if you can, and call 911 from outside. Don't go back in.
+  source: https://www.usfa.fema.gov/downloads/pdf/publications/home-fire-safety-poster-brochure.pdf
+  awaiting_ok: true

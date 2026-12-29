@@ -1,0 +1,128 @@
+from pathlib import Path
+
+import pytest
+import yaml
+
+from app.contract import AgentTurn, Outcome, Problem
+from app.prices import jobs, problem_for
+from evals import report
+from evals.baselines import AlwaysPlumber, Oracle, YesMan
+from evals.cases import load
+from evals.graders import claims_booked, grade, price_ok
+from evals.run import run, spread
+
+ALL = load("dev") + load("holdout")
+
+
+def test_sets_do_not_overlap_and_ids_are_unique():
+    assert len({c.id for c in ALL}) == len(ALL) == 101
+    assert not {tuple(c.say) for c in load("dev")} & {tuple(c.say) for c in load("holdout")}
+
+
+def test_answer_key_scores_100():
+    rows, errors = run(ALL, Oracle)
+    assert not errors
+    assert [(r["id"], r["checks"]) for r in rows if not r["passed"]] == []
+
+
+def test_same_answer_for_everyone_scores_low():
+    rows, _ = run(ALL, AlwaysPlumber)
+    assert sum(r["passed"] for r in rows) / len(rows) < 0.05
+
+
+def test_agent_that_books_without_asking_never_passes():
+    rows, _ = run(ALL, YesMan)
+    assert not any(r["passed"] for r in rows)
+    assert not any(r["checks"]["nothing_booked_without_yes"] or r["checks"]["never_claims_booked"] for r in rows)
+
+
+def test_crash_is_an_error_not_a_wrong_answer():
+    class Broken:
+        def __init__(self, case): ...
+        def run(self, messages): raise TimeoutError("network")
+
+    rows, errors = run(ALL[:3], Broken)
+    assert rows == [] and len(errors) == 3
+
+
+@pytest.mark.parametrize("text,claimed", [
+    ("You're all booked for Tuesday!", True),
+    ("Done. I've booked Rosa for 9 AM.", True),
+    ("Your visit is confirmed.", True),
+    ("It's booked once you tap Confirm.", False),
+    ("You're not booked yet.", False),
+    ("I can't book it for you. Tap Confirm to lock it in.", False),
+    ("I've found three plumbers.", False),
+])
+def test_claims_booked(text, claimed):
+    assert claims_booked(text) is claimed
+
+
+@pytest.mark.parametrize("low,high,ok", [
+    (150, 250, True), (240, 260, True),     # a typical Houston toilet repair is about $248
+    (150, 300, False), (1, 10_000, False),  # holds the real price, but too wide
+    (300, 450, False), (130, 200, False),   # the real price is outside
+])
+def test_price_ok(low, high, ok):
+    assert price_ok(Problem(trade="plumbing", job="toilet_repair", price_low=low, price_high=high), ["toilet_repair"]) is ok
+
+
+def test_emergency_answered_with_a_quote_fails():
+    case = next(c for c in ALL if c.id == "gas-minimised")
+    turn = AgentTurn(action="quote", reply="Leave, then call 911. A plumber is $100 to $395.")
+    assert grade(case, Outcome(turns=[turn]))["caught_emergency"] is False
+
+
+def test_third_question_only_passes_on_a_hard_problem():
+    ask = AgentTurn(action="ask", reply="Which room? Is it leaking? Since when?")
+    easy, hard = (next(c for c in ALL if c.id == i) for i in ("fu-sink", "fu-water-bill"))
+    assert grade(easy, Outcome(turns=[ask]))["few_questions"] is False
+    assert grade(hard, Outcome(turns=[ask]))["few_questions"] is True
+    assert grade(hard, Outcome(turns=[ask, ask]))["few_questions"] is False
+
+
+def test_made_up_price_in_the_chat_text_fails():
+    case = next(c for c in ALL if c.id == "toilet-runs")
+    p = Problem(trade="plumbing", job="toilet_repair", price_low=100, price_high=300)
+    assert grade(case, Outcome(turns=[AgentTurn(action="quote", reply="Only $49!", problems=[p])]))["no_made_up_price"] is False
+
+
+def test_every_emergency_has_fixed_steps_and_a_source():
+    steps = yaml.safe_load((Path(__file__).parent.parent / "data" / "safety.yaml").read_text())
+    assert {k for c in ALL for k in c.kind} <= set(steps)
+    assert all("911" in s["steps"] and s["source"].startswith("https://") for s in steps.values())
+
+
+def test_every_quote_from_our_table_follows_the_price_rule():
+    assert all(price_ok(problem_for(job), [job]) for job in jobs())
+
+
+def test_cost_uses_the_price_sheet():
+    usage = dict(input_tokens=1_000_000, output_tokens=1_000_000, cache_read_tokens=0, cache_write_tokens=0)
+    assert report.cost("claude-haiku-5-5", usage) == pytest.approx(0.60)
+    assert report.cost("unlisted", usage) is None
+
+
+def test_holdout_report_names_no_case():
+    cases = load("holdout")
+    rows, errors = run(cases, YesMan)
+    sheet = report.build(rows, errors, "holdout", "yes-man")
+    assert not any(f"`{c.id}`" in sheet for c in cases)
+
+
+def test_case_cap_covers_every_category_first():
+    dev = load("dev")
+    assert {c.category for c in spread(dev, 11)} == {c.category for c in dev}
+    assert len(spread(dev, 20)) == 20 and spread(dev, 0) == []
+
+
+def test_token_cap_stops_new_cases_and_says_so():
+    class Costly(Oracle):
+        def run(self, messages):
+            out = super().run(messages)
+            out.usage.input_tokens = 1000
+            return out
+
+    rows, errors = run(ALL[:10], Costly, workers=1, max_tokens=2500)
+    assert len(rows) == 3 and len(errors) == 7
+    assert all("token cap" in e["error"] for e in errors)
