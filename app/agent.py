@@ -23,10 +23,17 @@ class Dispatcher:
         self.box = ToolBox(store, self.conversation_id)
         self.messages: list[dict] = []  # only ever added to
         self.usage, self.trace = Usage(), []
+        self.news: list[str] = []  # facts from our server that the model should hear next turn
+
+    def tell_booked(self, visit: dict) -> None:
+        self.news.append(f"The homeowner tapped Confirm. {visit['pro']} on {visit['starts']} is now booked.")
 
     def say(self, text: str) -> AgentTurn:
         """One homeowner message in, one answer out."""
         self.messages.append({"role": "user", "content": text})
+        if self.news:  # the system role is ours alone, so a homeowner can't fake this
+            self.messages.append({"role": "system", "content": "\n".join(self.news)})
+            self.news = []
         self.box.new_turn()
         for _ in range(MAX_STEPS):
             response = self._ask_model()
