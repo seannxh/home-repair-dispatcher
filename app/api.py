@@ -1,14 +1,17 @@
 """The web server. Start it with: python -m uvicorn app.api:from_env --factory"""
 from __future__ import annotations
 
+import json
 import logging
 import os
+import queue
 import secrets
 import threading
 from pathlib import Path
 from typing import Any
 
 from fastapi import Cookie, FastAPI, HTTPException, Response
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -19,7 +22,9 @@ from .prices import jobs
 from .store import NotAllowed, Store
 
 log = logging.getLogger(__name__)
-WEB = Path(__file__).resolve().parent.parent / "web" / "dist"
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "web" / "dist"
+SCORES = ROOT / "evals" / "published"  # real runs only, saved by evals/publish.py
 MOST_MESSAGES = 30  # in one chat, so a runaway chat can't run up the bill
 NO_ANSWER = "I can't answer right now. Please try again in a minute."
 
@@ -39,6 +44,7 @@ class PriceOut(BaseModel):
 class VisitOut(BaseModel):
     id: int
     pro: str
+    rating: float
     job: str
     low: int
     high: int
@@ -48,6 +54,7 @@ class VisitOut(BaseModel):
 
 class TimesOut(BaseModel):
     pro: str
+    rating: float
     price: str
     starts: list[str]
 
@@ -89,28 +96,61 @@ def create_app(client: Any, model: str, store: Store, practice: bool = False) ->
         chats[dispatcher.conversation_id] = Chat(dispatcher, guests[guest])
         return {"conversation_id": dispatcher.conversation_id, "practice": practice}
 
-    @app.post("/api/chat")
-    def chat(body: ChatIn, guest: str | None = Cookie(None)) -> ChatOut:
+    def begin(body: ChatIn, guest: str | None) -> Chat:
+        """Checks the chat is theirs and free, then takes its lock. Whoever calls this lets the lock go."""
         mine = my_chat(body.conversation_id, guest)
         if not mine.lock.acquire(blocking=False):
             raise HTTPException(409, "I'm still working on your last message.")
-        try:
-            if mine.count >= MOST_MESSAGES:
-                raise HTTPException(429, "This chat is full. Please start a new one.")
-            mine.count += 1
-            try:
-                turn = mine.dispatcher.say(body.message)
-            except Exception as exc:
-                log.exception("the agent failed")  # details stay in our log
-                raise HTTPException(502, NO_ANSWER) from exc
-        finally:
+        if mine.count >= MOST_MESSAGES:
             mine.lock.release()
+            raise HTTPException(429, "This chat is full. Please start a new one.")
+        mine.count += 1
+        return mine
+
+    def answer(mine: Chat, message: str) -> ChatOut:
+        try:
+            turn = mine.dispatcher.say(message)
+        except Exception as exc:
+            log.exception("the agent failed")  # details stay in our log
+            raise HTTPException(502, NO_ANSWER) from exc
         prices = [PriceOut(job=jobs()[p.job]["label"], trade=p.trade, low=p.price_low, high=p.price_high)
                   for p in turn.problems] if turn.action == "quote" else []
         return ChatOut(action=turn.action, reply=turn.reply, emergency=turn.emergency_kind, prices=prices,
-                       times=[TimesOut(pro=p["name"], price=p["posted_price"], starts=[s["starts"] for s in p["open"]])
-                              for p in mine.dispatcher.box.offered] if turn.action == "pick_time" else [],
-                       visits=[VisitOut(**v) for v in store.visits(body.conversation_id)])
+                       times=[TimesOut(pro=p["name"], rating=p["rating"], price=p["posted_price"],
+                                       starts=[s["starts"] for s in p["open"]]) for p in mine.dispatcher.box.offered] if turn.action == "pick_time" else [],
+                       visits=[VisitOut(**v) for v in store.visits(mine.dispatcher.conversation_id)])
+
+    @app.post("/api/chat")
+    def chat(body: ChatIn, guest: str | None = Cookie(None)) -> ChatOut:
+        mine = begin(body, guest)
+        try:
+            return answer(mine, body.message)
+        finally:
+            mine.lock.release()
+
+    @app.post("/api/chat/stream")
+    def chat_with_steps(body: ChatIn, guest: str | None = Cookie(None)) -> StreamingResponse:
+        """The same answer, but each step is sent the moment it happens. One JSON object per line."""
+        mine = begin(body, guest)
+        lines: queue.Queue = queue.Queue()
+
+        def work() -> None:
+            mine.dispatcher.on_step = lambda step: lines.put({"step": step})
+            try:
+                lines.put({"answer": answer(mine, body.message).model_dump()})
+            except HTTPException as exc:
+                lines.put({"error": exc.detail})
+            finally:
+                mine.lock.release()
+                lines.put(None)  # nothing more is coming
+
+        threading.Thread(target=work, daemon=True).start()
+        return StreamingResponse((json.dumps(line) + "\n" for line in iter(lines.get, None)), media_type="application/x-ndjson")
+
+    @app.get("/api/scores")
+    def scores() -> list[dict]:
+        """Saved results of real eval runs, newest first."""
+        return [json.loads(f.read_text()) for f in sorted(SCORES.glob("*.json"), reverse=True)]
 
     @app.post("/api/conversations/{conversation_id}/visits/{visit_id}/confirm")
     def confirm(conversation_id: int, visit_id: int, guest: str | None = Cookie(None)) -> VisitOut:

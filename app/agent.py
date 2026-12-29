@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Any
+from typing import Any, Callable
 
 from .contract import AgentTurn, Outcome, Usage
 from .demo_pros import fill
 from .prompts import SYSTEM
+from .steps import describe
 from .store import HOUSTON, Store
 from .tools import SAFETY, ToolBox, definitions
 
@@ -24,6 +25,8 @@ class Dispatcher:
         self.messages: list[dict] = []  # only ever added to
         self.usage, self.trace = Usage(), []
         self.news: list[str] = []  # facts from our server that the model should hear next turn
+        self.on_step: Callable[[dict], None] = lambda step: None  # the chat page listens here
+        self.steps = 0
         self.clock = ""  # the hour we last told the model
 
     def tell_booked(self, visit: dict) -> None:
@@ -41,7 +44,11 @@ class Dispatcher:
             self.news = []
         self.box.new_turn(text)
         for _ in range(MAX_STEPS):
+            self.steps += 1
+            self.on_step(describe(self.steps, "ask_model", {}))
             response = self._ask_model()
+            wants = [b.name for b in response.content if b.type == "tool_use"]
+            self.on_step(describe(self.steps, "ask_model", {}, {"next": wants}))
             if response.stop_reason == "refusal":
                 return self._finish("decline", CANT_HELP)
             if response.stop_reason == "schema_enforcement_failed":
@@ -75,7 +82,10 @@ class Dispatcher:
     def _run_tools(self, calls: list) -> None:
         results = []
         for call in sorted(calls, key=lambda c: c.name != "flag_emergency"):  # danger goes first
+            self.steps += 1
+            self.on_step(describe(self.steps, call.name, call.input))
             result, failed = self.box.run(call.name, call.input)
+            self.on_step(describe(self.steps, call.name, call.input, result, failed))
             self.trace.append({"tool": call.name, "input": call.input, "result": result, "failed": failed})
             results.append({"type": "tool_result", "tool_use_id": call.id, "content": json.dumps(result), "is_error": failed})
         self.messages.append({"role": "user", "content": results})

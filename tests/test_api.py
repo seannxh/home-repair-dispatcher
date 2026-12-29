@@ -196,3 +196,63 @@ def test_sixteen_people_tap_confirm_for_the_same_time_and_one_gets_it(app, store
         codes = list(pool.map(lambda h: confirm(*h).status_code, held))
     assert sorted(codes) == [200] + [409] * 15
     assert store.booking_count() == 1
+
+
+def stream(web, chat, message):
+    import json
+
+    answer = web.post("/api/chat/stream", json={"conversation_id": chat, "message": message})
+    return answer, [json.loads(line) for line in answer.text.splitlines()] if answer.status_code == 200 else []
+
+
+def test_steps_come_from_tools_that_really_ran_and_end_with_the_answer(app):
+    web, chat = begin(app)
+    stream(web, chat, "toilet runs")
+    _, lines = stream(web, chat, "Thursday at 10 AM")
+    steps = [line["step"] for line in lines[:-1]]
+    assert [(s["tool"], s["state"]) for s in steps] == [
+        ("ask_model", "working"), ("ask_model", "done"), ("find_pros", "working"), ("find_pros", "done"),
+        ("ask_model", "working"), ("ask_model", "done")]
+    assert steps[3]["summary"].startswith("3 plumbers open") and steps[3]["given"]["time"] == "10 AM"
+    assert lines[-1]["answer"]["action"] == "pick_time" and [t["rating"] for t in lines[-1]["answer"]["times"]] == [4.9, 4.7, 4.4]
+
+
+def test_a_refused_step_says_so(store):
+    from app.steps import describe
+    from tests.test_agent import MODEL, StandIn, booking_steps, text
+    from app.agent import Dispatcher
+
+    seen = []
+    agent = Dispatcher(StandIn(*booking_steps("toilet_repair", pro="any")[:3], [text("Which one?")]), MODEL, store,
+                       store.add_user("homeowner", "Guest"))
+    agent.on_step = seen.append
+    agent.say("Toilet runs, Thursday at 10 AM")
+    refused = [s for s in seen if s["state"] == "refused"]
+    assert len(refused) == 1 and refused[0]["tool"] == "propose_visit" and "Several plumbers" in refused[0]["summary"]
+    assert describe(1, "find_pros", {})["state"] == "working"
+
+
+def test_the_stream_guards_the_chat_and_hides_failures(app, store):
+    web, chat = begin(app)
+    assert stream(TestClient(app), chat, "hi")[0].status_code == 404
+    broken, theirs = begin(create_app(Broken(), "x", store))
+    for _ in range(2):  # the second try shows that the first one let the chat go
+        _, lines = stream(broken, theirs, "hi")
+        assert "error" in lines[-1] and "secret" not in str(lines)
+
+
+def test_scores_are_the_real_run_and_show_no_held_out_case(app):
+    from evals.cases import load
+
+    sheet = TestClient(app).get("/api/scores").json()[0]
+    assert (sheet["date"], sheet["model"], sheet["passed"], sheet["total"]) == ("2026-12-28", "claude-haiku-5-5", 63, 78)
+    assert sum(g["passed"] for g in sheet["groups"]) == 63 and len(sheet["misses"]) == 15
+    assert not {m["id"] for m in sheet["misses"]} & {c.id for c in load("holdout")}
+
+
+def test_only_a_real_practice_run_can_be_published():
+    from evals.publish import build
+
+    for row in ({"split": "holdout", "model": "claude-haiku-5-5"}, {"split": "dev", "model": "oracle"}):
+        with pytest.raises(SystemExit):
+            build([row], "2026-12-28", "x", {})
