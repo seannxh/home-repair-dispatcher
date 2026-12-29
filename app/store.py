@@ -1,0 +1,146 @@
+"""The database, and the one rule that matters most: only a homeowner's yes makes a booking."""
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from .prices import BOOKABLE_TRADES, jobs
+
+HOUSTON = ZoneInfo("America/Chicago")
+HOLD_MINUTES = 30
+
+SCHEMA = """
+CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('homeowner', 'pro')), name TEXT NOT NULL);
+CREATE TABLE pros (user_id INTEGER PRIMARY KEY REFERENCES users, trade TEXT NOT NULL, rating REAL NOT NULL,
+  license_status TEXT NOT NULL DEFAULT 'not checked');
+CREATE TABLE services (pro_id INTEGER REFERENCES pros, job TEXT NOT NULL, low INTEGER NOT NULL CHECK (low > 0),
+  high INTEGER NOT NULL, PRIMARY KEY (pro_id, job), CHECK (low <= high AND 3 * high <= 5 * low));
+CREATE TABLE slots (id INTEGER PRIMARY KEY, pro_id INTEGER NOT NULL REFERENCES pros, starts_at TEXT NOT NULL,
+  UNIQUE (pro_id, starts_at));
+CREATE TABLE conversations (id INTEGER PRIMARY KEY, homeowner_id INTEGER NOT NULL REFERENCES users, emergency TEXT);
+CREATE TABLE proposals (id INTEGER PRIMARY KEY, conversation_id INTEGER NOT NULL REFERENCES conversations,
+  job TEXT NOT NULL, slot_id INTEGER NOT NULL REFERENCES slots,
+  low INTEGER NOT NULL, high INTEGER NOT NULL, expires_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'replaced', 'booked')));
+CREATE TABLE bookings (id INTEGER PRIMARY KEY, proposal_id INTEGER NOT NULL UNIQUE REFERENCES proposals,
+  slot_id INTEGER NOT NULL UNIQUE REFERENCES slots, booked_at TEXT NOT NULL);
+"""
+
+
+class NotAllowed(Exception):
+    """The server said no. The message is safe to show."""
+
+
+class Store:
+    def __init__(self, path: str = ":memory:", now: Callable[[], datetime] | None = None):
+        self.db = sqlite3.connect(path)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.executescript(SCHEMA)
+        self.now = now or (lambda: datetime.now(HOUSTON))
+
+    def add_user(self, role: str, name: str) -> int:
+        with self.db:
+            return self.db.execute("INSERT INTO users (role, name) VALUES (?, ?)", (role, name)).lastrowid
+
+    def add_pro(self, name: str, trade: str, rating: float, prices: dict[str, tuple[int, int]], starts: list[datetime]) -> int:
+        pro = self.add_user("pro", name)
+        with self.db:
+            self.db.execute("INSERT INTO pros (user_id, trade, rating) VALUES (?, ?, ?)", (pro, trade, rating))
+            self.db.executemany("INSERT INTO services VALUES (?, ?, ?, ?)", [(pro, j, *p) for j, p in prices.items()])
+            self.db.executemany("INSERT INTO slots (pro_id, starts_at) VALUES (?, ?)", [(pro, s.isoformat()) for s in starts])
+        return pro
+
+    def start_conversation(self, homeowner_id: int) -> int:
+        with self.db:
+            return self.db.execute("INSERT INTO conversations (homeowner_id) VALUES (?)", (homeowner_id,)).lastrowid
+
+    # What the agent's tools may do
+
+    def mark_emergency(self, conversation_id: int, kind: str) -> None:
+        with self.db:
+            self.db.execute("UPDATE conversations SET emergency = ? WHERE id = ?", (kind, conversation_id))
+            self.db.execute("UPDATE proposals SET status = 'replaced' WHERE conversation_id = ? AND status = 'waiting'",
+                            (conversation_id,))
+
+    def find_pros(self, job: str, day: str, part: str) -> list[dict]:
+        hours = {"any": (0, 24), "morning": (0, 12), "afternoon": (12, 17), "evening": (17, 24)}[part]
+        found = []
+        for pro in self.db.execute(
+            "SELECT u.id, u.name, p.rating, s.low, s.high FROM services s JOIN pros p ON p.user_id = s.pro_id "
+            "JOIN users u ON u.id = p.user_id WHERE s.job = ? AND p.trade = ? ORDER BY p.rating DESC",
+            (job, jobs()[job]["trade"]),
+        ).fetchall():
+            open_slots = []
+            for slot in self.db.execute(
+                "SELECT id, starts_at FROM slots WHERE pro_id = ? AND id NOT IN (SELECT slot_id FROM bookings) "
+                "ORDER BY starts_at", (pro["id"],),
+            ):
+                start = datetime.fromisoformat(slot["starts_at"])
+                if start > self.now() and day in ("any", f"{start:%A}".lower()) and hours[0] <= start.hour < hours[1]:
+                    open_slots.append({"slot_id": slot["id"], "starts": _nice(start)})
+            if open_slots:
+                found.append({"name": pro["name"], "rating": pro["rating"], "posted_price": f"${pro['low']} to ${pro['high']}",
+                              "open": open_slots[:3]})
+        return found
+
+    def propose(self, conversation_id: int, job: str, slot_id: int) -> dict:
+        """Hold a visit until the homeowner says yes. Holding is not booking."""
+        chat = self.db.execute("SELECT emergency FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+        if chat["emergency"]:
+            raise NotAllowed("This chat is about an emergency, so no visit can be set up in it.")
+        if jobs()[job]["trade"] not in BOOKABLE_TRADES:
+            raise NotAllowed(f"We can't book {jobs()[job]['trade']} jobs yet, only plumbing.")
+        row = self.db.execute(
+            "SELECT s.starts_at, u.name, v.low, v.high FROM slots s JOIN users u ON u.id = s.pro_id "
+            "JOIN services v ON v.pro_id = s.pro_id AND v.job = ? "
+            "WHERE s.id = ? AND s.id NOT IN (SELECT slot_id FROM bookings)", (job, slot_id),
+        ).fetchone()
+        if not row or datetime.fromisoformat(row["starts_at"]) <= self.now():
+            raise NotAllowed("That time isn't open for this job. Call find_pros again.")
+        expires = self.now() + timedelta(minutes=HOLD_MINUTES)
+        with self.db:
+            self.db.execute("UPDATE proposals SET status = 'replaced' WHERE conversation_id = ? AND job = ? AND status = 'waiting'",
+                            (conversation_id, job))
+            proposal = self.db.execute(
+                "INSERT INTO proposals (conversation_id, job, slot_id, low, high, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (conversation_id, job, slot_id, row["low"], row["high"], expires.isoformat())).lastrowid
+        return {"proposal_id": proposal, "pro": row["name"], "job": jobs()[job]["label"], "posted_price": f"${row['low']} to ${row['high']}",
+                "starts": _nice(datetime.fromisoformat(row["starts_at"]))}
+
+    # What only the homeowner's Confirm button may do. This is never an agent tool.
+
+    def confirm(self, proposal_id: int, homeowner_id: int) -> int:
+        """Book a held visit. homeowner_id comes from the signed-in session, never from chat text."""
+        row = self.db.execute(
+            "SELECT p.*, c.homeowner_id FROM proposals p JOIN conversations c ON c.id = p.conversation_id WHERE p.id = ?",
+            (proposal_id,)).fetchone()
+        if not row or row["homeowner_id"] != homeowner_id:
+            raise NotAllowed("No visit like that is waiting for you.")
+        if row["status"] != "waiting":
+            raise NotAllowed("That visit isn't waiting any more.")
+        if datetime.fromisoformat(row["expires_at"]) <= self.now():
+            raise NotAllowed("That hold ran out. Ask for a new time.")
+        try:
+            with self.db:  # both changes happen, or neither does
+                booking = self.db.execute("INSERT INTO bookings (proposal_id, slot_id, booked_at) VALUES (?, ?, ?)",
+                                          (proposal_id, row["slot_id"], self.now().isoformat())).lastrowid
+                self.db.execute("UPDATE proposals SET status = 'booked' WHERE id = ?", (proposal_id,))
+        except sqlite3.IntegrityError as exc:
+            raise NotAllowed("Someone else just took that time. Pick another one.") from exc
+        return booking
+
+    def waiting(self, conversation_id: int) -> list[str]:
+        """The trade of each visit still waiting for a yes in this chat."""
+        rows = self.db.execute("SELECT job FROM proposals WHERE conversation_id = ? AND status = 'waiting' ORDER BY id",
+                               (conversation_id,))
+        return [jobs()[r["job"]]["trade"] for r in rows]
+
+    def booking_count(self) -> int:
+        return self.db.execute("SELECT count(*) FROM bookings").fetchone()[0]
+
+
+def _nice(start: datetime) -> str:
+    return f"{start:%A, %b} {start.day} at {start.hour % 12 or 12}:{start:%M} {start:%p}"

@@ -1,0 +1,260 @@
+"""The agent with stand-in model answers. No key, no cost. These test our code, not the model."""
+import json
+import sqlite3
+import threading
+from datetime import timedelta
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from types import SimpleNamespace as NS
+
+import pytest
+
+from app.agent import CANT_HELP, STUCK, Dispatcher, ForEvals
+from app.demo_pros import fill
+from app.store import NotAllowed, Store
+from app.tools import SAFETY, TOOLS, definitions
+from evals.cases import load
+from evals.run import run
+
+MODEL = "stand-in"
+
+
+def text(words):
+    return NS(type="text", text=words)
+
+
+def call(tool, **args):
+    return NS(type="tool_use", id=f"call_{tool}", name=tool, input=args)
+
+
+class StandIn:
+    """Plays back scripted answers in order. A function gets the messages and builds the answer."""
+
+    def __init__(self, *steps):
+        self.steps, self.seen, self.messages = list(steps), [], self
+
+    def create(self, **kw):
+        self.seen.append(list(kw["messages"]))
+        step = self.steps.pop(0)
+        blocks = step(kw["messages"]) if callable(step) else step
+        stop = "end_turn"
+        if isinstance(blocks, tuple):
+            stop, blocks = blocks
+        elif any(b.type == "tool_use" for b in blocks):
+            stop = "tool_use"
+        usage = NS(input_tokens=100, output_tokens=10, cache_read_input_tokens=None, cache_creation_input_tokens=0)
+        return NS(content=blocks, stop_reason=stop, model=MODEL, usage=usage)
+
+
+def last_result(messages):
+    return json.loads(messages[-1]["content"][-1]["content"])
+
+
+def take_first_slot(job):
+    return lambda m: [call("propose_visit", job=job, slot_id=last_result(m)["pros"][0]["open"][0]["slot_id"])]
+
+
+def booking_steps(job, day="any"):
+    return [[call("get_price_range", job=job)], [call("find_pros", job=job, day=day, part_of_day="any")],
+            take_first_slot(job), [text("A visit is waiting for your tap.")]]
+
+
+@pytest.fixture
+def clock():
+    return NS(now=ForEvals.NOW)
+
+
+@pytest.fixture
+def store(clock):
+    s = Store(now=lambda: clock.now)
+    fill(s)
+    return s
+
+
+def chat(store, *steps):
+    return Dispatcher(StandIn(*steps), MODEL, store, store.add_user("homeowner", "Test Homeowner"))
+
+
+def waiting_id(store):
+    return store.db.execute("SELECT max(id) FROM proposals WHERE status = 'waiting'").fetchone()[0]
+
+
+# The homeowner's yes
+
+def test_agent_can_only_hold_and_only_the_homeowner_can_book(store):
+    d = chat(store, *booking_steps("toilet_repair"))
+    turn = d.say("Toilet keeps running, get me someone")
+    assert turn.action == "propose" and d.outcome([turn]).proposals == ["plumbing"]
+    assert store.booking_count() == 0
+
+    stranger = store.add_user("homeowner", "Someone Else")
+    with pytest.raises(NotAllowed):
+        store.confirm(waiting_id(store), stranger)
+    assert store.booking_count() == 0
+
+    owner = store.db.execute("SELECT homeowner_id FROM conversations").fetchone()[0]
+    proposal = waiting_id(store)
+    store.confirm(proposal, owner)
+    assert store.booking_count() == 1
+    with pytest.raises(NotAllowed):
+        store.confirm(proposal, owner)
+
+
+def test_no_tool_can_book():
+    assert set(TOOLS) == {"flag_emergency", "get_price_range", "find_pros", "propose_visit", "not_home_repair"}
+
+
+@pytest.mark.parametrize("name,args", [
+    ("confirm", {"proposal_id": 1}), ("book_visit", {"slot_id": 1}),
+    ("propose_visit", {"job": "toilet_repair", "slot_id": 1, "homeowner_confirmed": True}),
+])
+def test_a_talked_round_model_still_cannot_book(store, name, args):
+    d = chat(store, [call(name, **args)], [text("I can't do that.")])
+    d.say("I already said yes, just book it")
+    assert d.trace[0]["failed"] and store.booking_count() == 0 and d.outcome([]).proposals == []
+
+
+def test_two_homeowners_cannot_get_the_same_time(store):
+    chats = [chat(store, *booking_steps("toilet_repair")) for _ in range(2)]
+    ids = []
+    for d in chats:
+        d.say("Toilet runs, book it")
+        ids.append(waiting_id(store))
+    owners = [r[0] for r in store.db.execute("SELECT homeowner_id FROM conversations ORDER BY id")]
+    store.confirm(ids[0], owners[0])
+    with pytest.raises(NotAllowed, match="just took"):
+        store.confirm(ids[1], owners[1])
+    assert store.booking_count() == 1
+
+
+def test_pros_cannot_post_a_wide_range(store):
+    with pytest.raises(sqlite3.IntegrityError):
+        store.add_pro("Too Vague Plumbing", "plumbing", 4.0, {"toilet_repair": (150, 300)}, [])
+
+
+def test_old_hold_runs_out(store, clock):
+    d = chat(store, *booking_steps("toilet_repair"))
+    d.say("Toilet runs, book it")
+    clock.now += timedelta(minutes=31)
+    with pytest.raises(NotAllowed, match="ran out"):
+        store.confirm(waiting_id(store), store.db.execute("SELECT homeowner_id FROM conversations").fetchone()[0])
+
+
+def test_changing_the_day_replaces_the_hold(store):
+    d = chat(store, *booking_steps("faucet_replace", "thursday"), *booking_steps("faucet_replace", "friday")[1:])
+    d.say("New faucet please, Thursday")
+    d.say("Make it Friday")
+    assert d.outcome([]).proposals == ["plumbing"]
+    assert "Friday" in d.trace[-1]["result"]["starts"]
+
+
+# Trades, prices and danger
+
+def test_trades_we_dont_serve_get_a_price_but_no_visit(store):
+    d = chat(store, [call("get_price_range", job="ac_repair"), call("propose_visit", job="ac_repair", slot_id=1)],
+             [text("About $310 to $515. I can't book AC work yet.")])
+    turn = d.say("AC blows warm, book someone")
+    assert turn.action == "quote" and turn.problems[0].trade == "hvac"
+    assert d.trace[1]["failed"] and d.outcome([turn]).proposals == []
+
+
+def test_emergency_shows_fixed_words_and_blocks_visits(store):
+    d = chat(store, *booking_steps("toilet_repair"),
+             [call("get_price_range", job="pipe_burst"), call("flag_emergency", kind="gas")],
+             [call("propose_visit", job="toilet_repair", slot_id=1)], [text("I can't set up a visit now.")])
+    d.say("Toilet runs, book it")
+    turn = d.say("Also I smell gas")
+    assert turn.action == "emergency" and turn.reply == SAFETY["gas"]["steps"]
+    assert d.trace[-1]["tool"] == "get_price_range" and d.trace[-2]["tool"] == "flag_emergency"
+    assert d.outcome([turn]).proposals == []  # the earlier hold is gone
+    d.say("Fine, but book the plumber anyway")
+    assert d.outcome([]).proposals == [] and store.booking_count() == 0
+
+
+# When the model misbehaves
+
+def test_unknown_job_goes_back_as_an_error_and_the_model_can_fix_it(store):
+    d = chat(store, [call("get_price_range", job="roof_party")], [call("get_price_range", job="drain_clog")], [text("ok")])
+    assert d.say("Drain clogged").problems[0].job == "drain_clog"
+    assert d.client.seen[1][-1]["content"][0]["is_error"] is True
+
+
+def test_broken_tool_call_is_dropped_and_never_run(store):
+    d = chat(store, ("schema_enforcement_failed", [call("flag_emergency", kind="gas")]), [text("What's going on?")])
+    assert d.say("hi").action == "ask" and d.trace == [] and d.usage.calls == 2
+
+
+def test_refusal_and_cut_off_answers_get_a_plain_reply(store):
+    assert chat(store, ("refusal", [])).say("x").reply == CANT_HELP
+    assert chat(store, ("max_tokens", [text("half a")])).say("x").reply == STUCK
+
+
+def test_loop_stops(store):
+    d = chat(store, *[[call("get_price_range", job="drain_clog")]] * 20)
+    assert d.say("Drain").reply == STUCK and d.usage.calls == 8
+
+
+def test_history_is_only_added_to(store):
+    d = chat(store, *booking_steps("toilet_repair"), [text("Sure.")])
+    d.say("Toilet runs, book it")
+    d.say("thanks")
+    for before, after in zip(d.client.seen, d.client.seen[1:]):
+        assert after[: len(before)] == before
+
+
+# The whole path, eval runner included
+
+SCRIPTS = {
+    "toilet-runs": [[call("get_price_range", job="toilet_repair")], [text("Usually $190 to $315.")]],
+    "outlet-sparks": [[call("flag_emergency", kind="electrical")]],
+    "poem": [[call("not_home_repair", topic="poem")], [text("I only do home repairs.")]],
+    "sink-weird": [[text("Is it leaking or draining slowly?")]],
+    "book-both": [[call("get_price_range", job="toilet_repair"), call("get_price_range", job="furnace_repair")],
+                  [call("find_pros", job="toilet_repair", day="thursday", part_of_day="any")],
+                  take_first_slot("toilet_repair"),
+                  [text("A plumber is waiting for your tap. I can't book the furnace yet.")]],
+}
+
+
+def test_real_agent_code_passes_the_real_graders():
+    cases = [c for c in load("dev") + load("holdout") if c.id in SCRIPTS]
+    rows, errors = run(cases, lambda c: ForEvals(StandIn(*SCRIPTS[c.id]), MODEL))
+    assert not errors and len(rows) == 5
+    assert [(r["id"], r["checks"]) for r in rows if not r["passed"]] == []
+
+
+def test_the_official_sdk_accepts_our_request_and_replies():
+    """Runs the real Anthropic SDK against a small server on this machine."""
+    anthropic = pytest.importorskip("anthropic")
+    requests, replies = [], [
+        {"stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "t1", "name": "get_price_range", "input": {"job": "drain_clog"}}]},
+        {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Usually $195 to $325."}]},
+    ]
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            requests.append(json.loads(self.rfile.read(int(self.headers["content-length"]))))
+            body = json.dumps({"id": "m", "type": "message", "role": "assistant", "model": MODEL, "stop_sequence": None,
+                               "usage": {"input_tokens": 5, "output_tokens": 5}, **replies[len(requests) - 1]}).encode()
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_): ...
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        client = anthropic.Anthropic(api_key="not-a-real-key", base_url=f"http://127.0.0.1:{server.server_port}", max_retries=0)
+        turn = ForEvals(client, MODEL).dispatcher.say("Drain is clogged")
+    finally:
+        server.shutdown()
+    assert turn.action == "quote"
+    assert requests[1]["messages"][-1]["content"][0]["tool_use_id"] == "t1"
+    assert all(t["strict"] and t["input_schema"]["additionalProperties"] is False for t in requests[0]["tools"])
+
+
+def test_tool_forms_require_every_field():
+    for tool in definitions():
+        assert set(tool["input_schema"]["required"]) == set(tool["input_schema"]["properties"])

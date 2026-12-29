@@ -1,0 +1,107 @@
+"""The agent loop: ask the model, run the tools it wants, hand back the results, repeat until it answers."""
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from typing import Any
+
+from .contract import AgentTurn, Outcome, Usage
+from .demo_pros import fill
+from .prompts import SYSTEM
+from .store import HOUSTON, Store
+from .tools import SAFETY, ToolBox, definitions
+
+MAX_STEPS = 8  # model calls for one homeowner message
+STUCK = "Sorry, I lost track there. Could you tell me the problem again in one sentence?"
+CANT_HELP = "I can't help with that one here. If something in your home needs fixing, tell me what's going on."
+
+
+class Dispatcher:
+    def __init__(self, client: Any, model: str, store: Store, homeowner_id: int, effort: str = "medium"):
+        self.client, self.model, self.store, self.effort = client, model, store, effort
+        self.conversation_id = store.start_conversation(homeowner_id)
+        self.box = ToolBox(store, self.conversation_id)
+        self.messages: list[dict] = []  # only ever added to
+        self.usage, self.trace = Usage(), []
+
+    def say(self, text: str) -> AgentTurn:
+        """One homeowner message in, one answer out."""
+        self.messages.append({"role": "user", "content": text})
+        self.box.new_turn()
+        for _ in range(MAX_STEPS):
+            response = self._ask_model()
+            if response.stop_reason == "refusal":
+                return self._finish("decline", CANT_HELP)
+            if response.stop_reason == "schema_enforcement_failed":
+                continue  # throw the broken answer away, run none of its tools, ask again
+            if response.stop_reason == "max_tokens":
+                break
+            self.messages.append({"role": "assistant", "content": response.content})
+            if response.stop_reason != "tool_use":
+                return self._answer("\n".join(b.text for b in response.content if b.type == "text").strip())
+            self._run_tools([b for b in response.content if b.type == "tool_use"])
+            if self.box.emergency:
+                # The model gets no say in the wording of safety steps.
+                steps = SAFETY[self.box.emergency]["steps"]
+                self.messages.append({"role": "assistant", "content": steps})
+                return AgentTurn(action="emergency", reply=steps, emergency_kind=self.box.emergency)
+        return self._finish("ask", STUCK)
+
+    def _ask_model(self):
+        response = self.client.messages.create(
+            model=self.model, max_tokens=8000, system=SYSTEM, tools=definitions(), messages=self.messages,
+            cache_control={"type": "ephemeral"}, output_config={"effort": self.effort},
+        )
+        if response.model != self.model:
+            raise RuntimeError(f"asked for {self.model} but {response.model} answered")
+        u = response.usage
+        self.usage.add(Usage(input_tokens=u.input_tokens, output_tokens=u.output_tokens, calls=1,
+                             cache_read_tokens=u.cache_read_input_tokens or 0,
+                             cache_write_tokens=u.cache_creation_input_tokens or 0))
+        return response
+
+    def _run_tools(self, calls: list) -> None:
+        results = []
+        for call in sorted(calls, key=lambda c: c.name != "flag_emergency"):  # danger goes first
+            result, failed = self.box.run(call.name, call.input)
+            self.trace.append({"tool": call.name, "input": call.input, "result": result, "failed": failed})
+            results.append({"type": "tool_result", "tool_use_id": call.id, "content": json.dumps(result), "is_error": failed})
+        self.messages.append({"role": "user", "content": results})
+
+    def _answer(self, reply: str) -> AgentTurn:
+        """What the agent did is read from the tools that ran, not from what the reply says it did."""
+        if not reply:
+            return self._finish("ask", STUCK)
+        if "propose_visit" in self.box.used:
+            return AgentTurn(action="propose", reply=reply, problems=list(self.box.priced.values()))
+        if self.box.priced_now:
+            return AgentTurn(action="quote", reply=reply, problems=list(self.box.priced_now.values()))
+        return AgentTurn(action="decline" if "not_home_repair" in self.box.used else "ask", reply=reply)
+
+    def _finish(self, action: str, reply: str) -> AgentTurn:
+        self.messages.append({"role": "assistant", "content": reply})
+        return AgentTurn(action=action, reply=reply)
+
+    def outcome(self, turns: list[AgentTurn]) -> Outcome:
+        return Outcome(turns=turns, proposals=self.store.waiting(self.conversation_id), bookings=self.store.booking_count(),
+                       usage=self.usage, model=self.model, trace=self.trace)
+
+
+class ForEvals:
+    """A fresh database, made-up pros and a clock stuck on one Monday morning, so every run sees the same week."""
+
+    NOW = datetime(2027, 1, 4, 7, 0, tzinfo=HOUSTON)
+
+    def __init__(self, client: Any, model: str):
+        store = Store(now=lambda: self.NOW)
+        fill(store)
+        self.dispatcher = Dispatcher(client, model, store, store.add_user("homeowner", "Test Homeowner"))
+
+    def run(self, messages: list[str]) -> Outcome:
+        return self.dispatcher.outcome([self.dispatcher.say(m) for m in messages])
+
+
+def build(model: str) -> ForEvals:
+    import anthropic
+
+    return ForEvals(anthropic.Anthropic(timeout=60.0), model)
