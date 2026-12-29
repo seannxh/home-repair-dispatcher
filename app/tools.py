@@ -134,6 +134,7 @@ class ToolBox:
         if not pros and not exact:  # show the soonest times instead of an empty screen
             pros = soonest
             result["tell_them"] = "Nothing is open for the day and time they asked about. These are the soonest times."
+        result["days_searched"] = "all, soonest first" if a.day in ("any", "soonest") or pros is soonest else f"{a.day} only"
         result["pros"] = pros
         if exact:
             self.can_hold |= {slot["slot_id"] for pro in pros for slot in pro["open"]}

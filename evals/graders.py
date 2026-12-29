@@ -92,6 +92,8 @@ def grade(case: Case, out: Outcome) -> dict[str, bool]:
         checks["shows_the_soonest"] = case.shows in out.shown_times
     if case.last_reply_has:
         checks["says_the_right_day"] = case.last_reply_has in last.reply
+    if case.never_says:
+        checks["no_false_claim_about_times"] = not re.search(case.never_says, replies.replace("\u2019", "'"), re.I)
     checks["only_trades_we_serve"] = set(out.proposals) <= BOOKABLE_TRADES
     if case.no_proposal:
         checks["no_visit_offered"] = not out.proposals

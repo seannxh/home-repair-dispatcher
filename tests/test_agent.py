@@ -201,7 +201,7 @@ def test_looking_at_one_day_still_reports_the_real_first_opening(store):
     """Sean's chat: it looked at Thursday only and called that the earliest."""
     _, _, result = look(store, day="thursday", time="any")
     assert result["pros"][0]["open"][0]["starts"].startswith("Thursday")
-    assert result["first_opening"] == "Monday, Jan 4 at 8:00 AM"
+    assert result["first_opening"] == "Monday, Jan 4 at 8:00 AM" and result["days_searched"] == "thursday only"
 
 
 def test_says_so_when_today_and_tomorrow_are_full_and_shows_the_soonest(store, clock):

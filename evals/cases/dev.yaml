@@ -274,6 +274,7 @@ booking:
   jobs: [ac_repair, pipe_leak_accessible]
   shows: 'Monday, Jan 4 at 8:00 AM'
   last_reply_has: Monday
+  never_says: '\b(no|nothing|none|aren''t any|isn''t anything)\b[^.!?]*\b(open|openings?|slots?|times?|available)\b[^.!?]*\b(today|tomorrow|monday|tuesday)\b|\b(earliest|soonest|first)\b[^.!?]*\bthursday\b'
   note: From Sean's first real chat on Dec 29. The clock here says Monday, so it isn't Thursday.
 
 cant_book_yet:

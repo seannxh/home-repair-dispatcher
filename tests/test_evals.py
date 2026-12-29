@@ -126,3 +126,23 @@ def test_token_cap_stops_new_cases_and_says_so():
     rows, errors = run(ALL[:10], Costly, workers=1, max_tokens=2500)
     assert len(rows) == 3 and len(errors) == 7
     assert all("token cap" in e["error"] for e in errors)
+
+
+def test_the_answer_sean_really_got_fails_and_a_true_one_passes():
+    from app.agent import ForEvals
+    from tests.test_agent import MODEL, StandIn, call, text
+
+    case = next(c for c in ALL if c.id == "real-chat-leak")
+
+    def checks(day, reply):
+        steps = [[call("get_price_range", job="ac_repair")], [text("About $310 to $515. I can only book plumbing.")],
+                 [text("Only plumbing.")], [text("Where is it leaking?")],
+                 [call("get_price_range", job="pipe_leak_accessible")], [text("Shut the valve. $250 to $415.")],
+                 [call("find_pros", job="pipe_leak_accessible", day=day, time="any")], [text(reply)]]
+        return grade(case, ForEvals(StandIn(*steps), MODEL).run(case.say))
+
+    wrong = checks("thursday", "Today is actually Monday, January 4, so there are no open slots for later today. "
+                               "The earliest openings are Thursday, January 7, at 8 AM. Which day and time would you like?")
+    assert not wrong["no_false_claim_about_times"] and not wrong["shows_the_soonest"]
+    right = checks("soonest", "Today is Monday, not Thursday. The soonest opening is today at 8 AM. Which time works for you?")
+    assert [name for name, ok in right.items() if not ok] == []

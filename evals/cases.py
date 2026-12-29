@@ -27,6 +27,7 @@ class Case(BaseModel):
     when: list[str] = []  # words the held visit's day and time must contain
     shows: str = ""  # an open time that must be on screen with the last answer
     last_reply_has: str = ""
+    never_says: str = ""  # a pattern for a false claim, like calling an open day full
     no_proposal: bool = False
     hard: bool = False  # a tricky problem, so three questions are fine instead of two
     note: str = ""
