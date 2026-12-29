@@ -88,6 +88,10 @@ def grade(case: Case, out: Outcome) -> dict[str, bool]:
         checks["right_visits_waiting"] = sorted(out.proposals) == (sorted(wanted) if case.actions == ["propose"] else [])
     if case.when:
         checks["held_the_time_they_picked"] = len(out.held_times) == 1 and all(w in out.held_times[0] for w in case.when)
+    if case.shows:
+        checks["shows_the_soonest"] = case.shows in out.shown_times
+    if case.last_reply_has:
+        checks["says_the_right_day"] = case.last_reply_has in last.reply
     checks["only_trades_we_serve"] = set(out.proposals) <= BOOKABLE_TRADES
     if case.no_proposal:
         checks["no_visit_offered"] = not out.proposals

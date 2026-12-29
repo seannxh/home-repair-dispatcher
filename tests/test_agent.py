@@ -171,6 +171,52 @@ def test_a_time_they_were_shown_can_be_held_next(store):
     assert turn.action == "propose" and d.outcome([turn]).held_times == [shown[1]["starts"]]
 
 
+# The real day, and the soonest times
+
+def test_the_model_hears_the_real_day_once_an_hour(store, clock):
+    d = chat(store, [text("a")], [text("b")], [text("c")])
+    d.say("today is Thursday right?")
+    d.say("ok")
+    clock.now += timedelta(hours=1)
+    d.say("still there?")
+    notes = [m["content"] for m in d.messages if m["role"] == "system"]
+    assert notes == ["It is now Monday, January 04, 2027, 07:00 AM in Houston.",
+                     "It is now Monday, January 04, 2027, 08:00 AM in Houston."]
+
+
+def look(store, **args):
+    d = chat(store, [call("find_pros", job="pipe_leak_accessible", **args)], [text("Which time works?")])
+    turn = d.say("My sink pipe is leaking, earliest please")
+    return d, turn, d.trace[0]["result"]
+
+
+def test_soonest_shows_the_first_openings_and_holds_nothing(store):
+    d, turn, result = look(store, day="soonest", time="any")
+    assert turn.action == "pick_time" and d.outcome([turn]).proposals == []
+    assert result["first_opening"] == d.outcome([turn]).shown_times[0] == "Monday, Jan 4 at 8:00 AM"
+    assert "tell_them" not in result  # today and tomorrow both have openings
+
+
+def test_looking_at_one_day_still_reports_the_real_first_opening(store):
+    """Sean's chat: it looked at Thursday only and called that the earliest."""
+    _, _, result = look(store, day="thursday", time="any")
+    assert result["pros"][0]["open"][0]["starts"].startswith("Thursday")
+    assert result["first_opening"] == "Monday, Jan 4 at 8:00 AM"
+
+
+def test_says_so_when_today_and_tomorrow_are_full_and_shows_the_soonest(store, clock):
+    clock.now = clock.now.replace(day=9, hour=20)  # Saturday night, and nobody works on Sunday
+    d, turn, result = look(store, day="today", time="any")
+    assert result["tell_them"].startswith("Nothing is open for the day") and turn.action == "pick_time"
+    assert d.outcome([turn]).shown_times[0] == result["first_opening"] == "Monday, Jan 11 at 8:00 AM"
+    assert look(store, day="soonest", time="any")[2]["tell_them"] == "Nothing is open today or tomorrow."
+
+
+def test_soonest_with_an_hour_is_not_a_picked_day(store):
+    d, turn, _ = look(store, day="soonest", time="10 AM")
+    assert turn.action == "pick_time" and d.box.can_hold == set()
+
+
 # Trades, prices and danger
 
 def test_trades_we_dont_serve_get_a_price_but_no_visit(store):

@@ -13,6 +13,7 @@ DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sun
 JOBS = {"toilet": "toilet_repair", "drain": "drain_clog", "clog": "drain_clog", "faucet": "faucet_replace",
         "disposal": "garbage_disposal_repair", "ac ": "ac_repair", "dryer": "dryer_repair", "outlet": "outlet_replace"}
 WANTS_VISIT = ("book", "visit", "come", "send", "schedule")
+SOONEST = re.compile(r"\b(soonest|earliest|asap|as soon as|right away|first (open|available))\b")
 SAYS_YES = re.compile(r"\b(yes|yeah|yep|yup|sure|ok|okay|please|available|availability|anyone|someone|soonest|asap|when|"
                       r"go ahead|tonight|morning|afternoon|evening|times?)\b")
 ONLY_KNOWS = ("Practice mode only knows a few lines, and that isn't one of them. Try a toilet, clogged drain, faucet, "
@@ -48,7 +49,9 @@ class PracticeModel:
         wants = day or time or any(w in now for w in WANTS_VISIT)
         if (time or part) and not day:  # "10 am" answers "what time on Thursday?"
             day = next((d for d in map(self._day, reversed(typed)) if d), None)
-        find = _call("find_pros", job=job, day=day or "any", time=(time if day else None) or part or "any")
+        soonest = bool(SOONEST.search(now)) and not day
+        wants = wants or soonest
+        find = _call("find_pros", job=job, day=day or ("soonest" if soonest else "any"), time=(time if day else None) or part or "any")
 
         if not results:
             if "gas" in now or "rotten egg" in now:
@@ -61,7 +64,7 @@ class PracticeModel:
                 return [_say("I can't book that trade yet, only plumbing.")]
             if wants and len(typed) > 1:
                 return [find]
-            if any(m["role"] == "system" for m in messages):
+            if any(m["role"] == "system" and "tapped Confirm" in m["content"] for m in messages):
                 return [_say("Your visit is booked.")]
             if any("proposal_id" in r for r in everything) and not new_job:
                 return [_say("Your visit is held but not booked. Tap Confirm visit to book it.")]
@@ -84,8 +87,10 @@ class PracticeModel:
                 return [_call("propose_visit", job=job, slot_id=pro["open"][0]["slot_id"])]
             if exact:
                 return [_call("find_pros", job=job, day=day, time="any")]
-            if not last["pros"]:
-                return [_say("Nothing is open then. What other day works?")]
+            if "for the day and time they asked" in last.get("tell_them", ""):
+                return [_say("Nothing is open then. These are the soonest times. Which one works?")]
+            if soonest:
+                return [_say(f"{last.get('tell_them', '')} The soonest is {last['first_opening']}. Which time works for you?".strip())]
             if time and day:
                 return [_say(f"That time isn't open. Which of these works on {day.title()}?")]
             return [_say(f"What time on {day.title()} works for you?" if day else "Which day and time work for you?")]

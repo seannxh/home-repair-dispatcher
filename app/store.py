@@ -83,7 +83,8 @@ class Store:
 
     @_one_at_a_time
     def find_pros(self, job: str, day: str, time: str) -> list[dict]:
-        """time is any, a part of the day, or an exact hour such as 10 AM."""
+        """day is any, soonest, today, tomorrow or a weekday. time is any, a part of the day, or an exact hour such as 10 AM."""
+        date = {"today": self.now().date(), "tomorrow": self.now().date() + timedelta(days=1)}.get(day)
         parts = {"any": range(24), "morning": range(12), "afternoon": range(12, 17), "evening": range(17, 24)}
         found = []
         for pro in self.db.execute(
@@ -97,13 +98,15 @@ class Store:
                 "ORDER BY starts_at", (pro["id"],),
             ):
                 start = datetime.fromisoformat(slot["starts_at"])
-                if start > self.now() and day in ("any", f"{start:%A}".lower()) and (
+                if start > self.now() and (start.date() == date if date else day in ("any", "soonest", f"{start:%A}".lower())) and (
                         start.hour in parts[time] if time in parts else _hour(start) == time and start.minute == 0):
                     open_slots.append((start, {"slot_id": slot["id"], "starts": _nice(start)}))
             if open_slots:
-                found.append({"name": pro["name"], "rating": pro["rating"], "posted_price": f"${pro['low']} to ${pro['high']}",
-                              "open": [s for _, s in (_two_a_day(open_slots) if day == "any" else open_slots)][:6]})
-        return found
+                found.append((open_slots[0][0], {"name": pro["name"], "rating": pro["rating"], "posted_price": f"${pro['low']} to ${pro['high']}",
+                              "open": [s for _, s in (_two_a_day(open_slots) if day == "any" else open_slots)][:4 if day == "soonest" else 6]}))
+        if day == "soonest":
+            found.sort(key=lambda pro: pro[0])
+        return [pro for _, pro in found]
 
     @_one_at_a_time
     def propose(self, conversation_id: int, job: str, slot_id: int) -> dict:

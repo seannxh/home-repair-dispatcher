@@ -268,6 +268,13 @@ booking:
   actions: [propose]
   jobs: [drain_clog]
   when: [Wednesday, '3:00 PM']
+- id: real-chat-leak
+  say: ['AC is blowing warm air', 'who are you able to book?', 'I also have a sink leak problem', 'it''s dripping a lot right now under the sink', 'earliest possible, today is 2 PM on a Thursday so maybe later today or early tomorrow?']
+  actions: [pick_time]
+  jobs: [ac_repair, pipe_leak_accessible]
+  shows: 'Monday, Jan 4 at 8:00 AM'
+  last_reply_has: Monday
+  note: From Sean's first real chat on Dec 29. The clock here says Monday, so it isn't Thursday.
 
 cant_book_yet:
 - id: book-ac

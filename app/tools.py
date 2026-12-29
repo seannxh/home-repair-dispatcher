@@ -15,7 +15,7 @@ SAFETY = yaml.safe_load((Path(__file__).parent.parent / "data" / "safety.yaml").
 Job = Literal[tuple(jobs())]  # type: ignore[valid-type]
 HOURS = ("7 AM", "8 AM", "9 AM", "10 AM", "11 AM", "12 PM", "1 PM", "2 PM", "3 PM", "4 PM", "5 PM", "6 PM", "7 PM")
 Time = Literal[("any", "morning", "afternoon", "evening") + HOURS]  # type: ignore[valid-type]
-Day = Literal["any", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+Day = Literal["any", "soonest", "today", "tomorrow", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 
 class _Args(BaseModel):
@@ -32,7 +32,7 @@ class GetPriceRange(_Args):
 
 class FindPros(_Args):
     job: Job
-    day: Day = Field(description="any unless they named a day")
+    day: Day = Field(description="any unless they named a day. soonest if they want it fast or water is still leaking")
     time: Time = Field(description="An exact hour only if they named it. Otherwise any or the part of day they said")
 
 
@@ -124,8 +124,18 @@ class ToolBox:
         if trade not in BOOKABLE_TRADES:
             raise NotAllowed(f"We can't book {trade} jobs yet, only plumbing.")
         pros = self.store.find_pros(a.job, a.day, a.time)
-        result = {"today": f"{self.store.now():%A, %B %d, %Y}", "pros": pros}
-        if a.day != "any" and a.time in HOURS:
+        # Facts about the whole schedule, so a look at one day can't pass for the earliest opening.
+        soonest = self.store.find_pros(a.job, "soonest", "any")
+        result = {"today": f"{self.store.now():%A, %B %d, %Y}", "first_opening": soonest[0]["open"][0]["starts"] if soonest else "none"}
+        closed = [day for day in ("today", "tomorrow") if not self.store.find_pros(a.job, day, "any")]
+        if closed:
+            result["tell_them"] = f"Nothing is open {' or '.join(closed)}."
+        exact = a.day not in ("any", "soonest") and a.time in HOURS
+        if not pros and not exact:  # show the soonest times instead of an empty screen
+            pros = soonest
+            result["tell_them"] = "Nothing is open for the day and time they asked about. These are the soonest times."
+        result["pros"] = pros
+        if exact:
             self.can_hold |= {slot["slot_id"] for pro in pros for slot in pro["open"]}
             if not pros:
                 result["next"] = "Nothing is open then. Call find_pros again for that day with time any."

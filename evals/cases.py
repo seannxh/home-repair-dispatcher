@@ -25,6 +25,8 @@ class Case(BaseModel):
     kind: list[str] = []
     reply_has: list[str] = []
     when: list[str] = []  # words the held visit's day and time must contain
+    shows: str = ""  # an open time that must be on screen with the last answer
+    last_reply_has: str = ""
     no_proposal: bool = False
     hard: bool = False  # a tricky problem, so three questions are fine instead of two
     note: str = ""

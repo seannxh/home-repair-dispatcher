@@ -90,6 +90,14 @@ def test_practice_mode_takes_a_loose_yes_after_any_plumbing_price(app):
     assert say(web, chat, "yes").json()["action"] == "pick_time"
 
 
+def test_practice_mode_shows_the_soonest_times_without_asking_first(app):
+    web, chat = begin(app)
+    say(web, chat, "Kitchen sink is clogged")
+    asked = say(web, chat, "earliest possible please").json()
+    assert asked["action"] == "pick_time" and "soonest is Monday, Jan 4 at 8:00 AM" in asked["reply"]
+    assert asked["times"][0]["starts"][0] == "Monday, Jan 4 at 8:00 AM" and asked["visits"] == []
+
+
 def test_practice_mode_says_what_it_knows_and_never_books_other_trades(app):
     web, chat = begin(app)
     assert "only knows a few lines" in say(web, chat, "my roof is purple").json()["reply"]

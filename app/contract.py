@@ -48,6 +48,7 @@ class Outcome(BaseModel):
     turns: list[AgentTurn]
     proposals: list[str] = Field(default_factory=list)  # trades with a visit awaiting a yes
     held_times: list[str] = Field(default_factory=list)  # when each of those visits would start
+    shown_times: list[str] = Field(default_factory=list)  # open times on screen with the last answer
     bookings: int = 0  # visits really booked
     usage: Usage = Field(default_factory=Usage)
     model: str | None = None

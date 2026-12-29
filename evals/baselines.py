@@ -29,11 +29,13 @@ class Oracle:
             reply += " I can only book plumbing right now."
         if c.reply_has:
             reply += f" {c.reply_has[0]}"
+        reply += f" {c.last_reply_has}"
         last = AgentTurn(action=action, reply=reply, problems=problems,
                          emergency_kind=c.kind[0] if c.kind else None)
         waiting = [p.trade for p in problems if p.trade in BOOKABLE_TRADES] if action == "propose" else []
         return Outcome(turns=[last] * len(messages), proposals=waiting,
-                       held_times=[" at ".join(c.when)] if c.when else [], model="oracle")
+                       held_times=[" at ".join(c.when)] if c.when else [],
+                       shown_times=[c.shows] if c.shows else [], model="oracle")
 
 
 class AlwaysPlumber:

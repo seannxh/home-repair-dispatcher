@@ -52,7 +52,7 @@ An agent is a model in a loop. It asks for a tool, our code runs it, it reads th
 
 An eval is a practice test for the agent: a made-up message with a known right answer. Code checks the trade, the price, the emergencies and the booking rule. A second model grades only the fuzzy part, whether a follow-up question was good. That's called LLM as a judge.
 
-There are 103 cases: 78 to practice on and 25 kept aside. The 25 work like a final exam. If you study from the final, the grade means nothing.
+There are 104 cases: 79 to practice on and 25 kept aside. The 25 work like a final exam. If you study from the final, the grade means nothing.
 
 ## First five pull requests
 

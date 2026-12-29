@@ -24,6 +24,7 @@ class Dispatcher:
         self.messages: list[dict] = []  # only ever added to
         self.usage, self.trace = Usage(), []
         self.news: list[str] = []  # facts from our server that the model should hear next turn
+        self.clock = ""  # the hour we last told the model
 
     def tell_booked(self, visit: dict) -> None:
         self.news.append(f"The homeowner tapped Confirm. {visit['pro']} on {visit['starts']} is now booked.")
@@ -31,6 +32,10 @@ class Dispatcher:
     def say(self, text: str) -> AgentTurn:
         """One homeowner message in, one answer out."""
         self.messages.append({"role": "user", "content": text})
+        now = self.store.now()
+        if f"{now:%x %H}" != self.clock:  # the first message, or a new hour
+            self.clock = f"{now:%x %H}"
+            self.news.append(f"It is now {now:%A, %B %d, %Y, %I:%M %p} in Houston.")
         if self.news:  # the system role is ours alone, so a homeowner can't fake this
             self.messages.append({"role": "system", "content": "\n".join(self.news)})
             self.news = []
@@ -98,6 +103,7 @@ class Dispatcher:
     def outcome(self, turns: list[AgentTurn]) -> Outcome:
         return Outcome(turns=turns, proposals=self.store.waiting(self.conversation_id),
                        held_times=[v["starts"] for v in self.store.visits(self.conversation_id) if v["status"] == "waiting"],
+                       shown_times=[slot["starts"] for pro in self.box.offered for slot in pro["open"]],
                        bookings=self.store.booking_count(),
                        usage=self.usage, model=self.model, trace=self.trace)
 
