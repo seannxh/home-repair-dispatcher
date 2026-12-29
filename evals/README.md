@@ -56,5 +56,5 @@ Dev is for practice: read it and tune the prompt on it. Holdout is the final exa
 - Prices are rough. Toilets, drains and sewer lines use Houston figures from Angi and homeyou, and the rest are HomeGuide's US averages (links in `data/price_guide.yaml`). They aren't quotes. The agent uses the same table, so the price score shows whether it picked the right job, not whether the market price is right.
 - The cases were written by an AI, not by real homeowners. Real messages will be messier.
 - With 78 cases, a 5 point change can be luck. The score sheet shows how far luck could move each number. Use `--reps 3` before believing a small gain.
-- An agent that gives everyone the same answer scores 4% on dev. That's the floor to beat.
+- An agent that gives everyone the same answer scores 3% on dev. That's the floor to beat.
 - The judge's 12 practice labels are a first draft. Fix any you disagree with, then run `python -m evals.judge --model claude-sonnet-5-6` to see if the judge agrees with you.
