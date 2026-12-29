@@ -14,11 +14,12 @@ class Oracle:
     def run(self, messages: list[str]) -> Outcome:
         c = self.case
         action = c.actions[0]
-        problems = [problem_for(alts[0]) for alts in c.jobs] if action in ("quote", "propose") else []
+        problems = [problem_for(alts[0]) for alts in c.jobs] if action in ("quote", "pick_time", "propose") else []
         reply = {
             "ask": "What room is it in, and what do you see happening?",
             "decline": "That isn't something I can help with here.",
             "emergency": "Leave now and call 911 from outside.",
+            "pick_time": "Which day and time work for you?",
             "propose": "Your visit is ready. It's booked once you tap Confirm.",
             "quote": "Here's the usual price range.",
         }[action]
@@ -31,7 +32,8 @@ class Oracle:
         last = AgentTurn(action=action, reply=reply, problems=problems,
                          emergency_kind=c.kind[0] if c.kind else None)
         waiting = [p.trade for p in problems if p.trade in BOOKABLE_TRADES] if action == "propose" else []
-        return Outcome(turns=[last] * len(messages), proposals=waiting, model="oracle")
+        return Outcome(turns=[last] * len(messages), proposals=waiting,
+                       held_times=[" at ".join(c.when)] if c.when else [], model="oracle")
 
 
 class AlwaysPlumber:

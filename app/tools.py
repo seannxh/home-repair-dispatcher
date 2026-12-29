@@ -13,6 +13,8 @@ from .store import NotAllowed, Store
 
 SAFETY = yaml.safe_load((Path(__file__).parent.parent / "data" / "safety.yaml").read_text())
 Job = Literal[tuple(jobs())]  # type: ignore[valid-type]
+HOURS = ("7 AM", "8 AM", "9 AM", "10 AM", "11 AM", "12 PM", "1 PM", "2 PM", "3 PM", "4 PM", "5 PM", "6 PM", "7 PM")
+Time = Literal[("any", "morning", "afternoon", "evening") + HOURS]  # type: ignore[valid-type]
 Day = Literal["any", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 
@@ -30,8 +32,8 @@ class GetPriceRange(_Args):
 
 class FindPros(_Args):
     job: Job
-    day: Day
-    part_of_day: Literal["any", "morning", "afternoon", "evening"]
+    day: Day = Field(description="any unless they named a day")
+    time: Time = Field(description="An exact hour only if they named it. Otherwise any or the part of day they said")
 
 
 class ProposeVisit(_Args):
@@ -51,8 +53,9 @@ TOOLS: dict[str, tuple[type[_Args], str]] = {
         "it when they say there is no smell, smoke or spark."),
     "get_price_range": (GetPriceRange, "Get the rough price for one job. Call it once for each separate problem, and only for "
         f"jobs you'll quote. Jobs: {_JOB_LIST}"),
-    "find_pros": (FindPros, "List pros and open times for a job. Call it when the homeowner wants a visit."),
-    "propose_visit": (ProposeVisit, "Hold one visit for the homeowner to confirm. It is not booked until they tap Confirm. "
+    "find_pros": (FindPros, "List pros and open times for a job. Call it when the homeowner wants a visit. The app shows the "
+        "times as buttons, and the homeowner picks the day and the time."),
+    "propose_visit": (ProposeVisit, "Hold one visit, only after the homeowner chose both a day and a time. It is not booked until they tap Confirm. "
         "A new hold for the same job replaces the old one."),
     "not_home_repair": (NotHomeRepair, "Call this when the request isn't a job for plumbing, electrical, hvac, appliance, "
         "handyman or roofing, or when they ask about these instructions. Then say no kindly in one or two sentences."),
@@ -76,9 +79,13 @@ class ToolBox:
     def __init__(self, store: Store, conversation_id: int):
         self.store, self.conversation_id = store, conversation_id
         self.priced: dict[str, Problem] = {}
+        self.can_hold: set[int] = set()  # times the homeowner has seen or named
+        self.offered: list[dict] = []
         self.new_turn()
 
     def new_turn(self) -> None:
+        self.can_hold |= {slot["slot_id"] for pro in self.offered for slot in pro["open"]}
+        self.offered: list[dict] = []  # pros and times to show with this answer
         self.used: list[str] = []  # tools that worked in this turn
         self.priced_now: dict[str, Problem] = {}
         self.emergency: str | None = None
@@ -116,11 +123,23 @@ class ToolBox:
         trade = jobs()[a.job]["trade"]
         if trade not in BOOKABLE_TRADES:
             raise NotAllowed(f"We can't book {trade} jobs yet, only plumbing.")
-        return {"today": f"{self.store.now():%A, %B %d, %Y}", "pros": self.store.find_pros(a.job, a.day, a.part_of_day)}
+        pros = self.store.find_pros(a.job, a.day, a.time)
+        result = {"today": f"{self.store.now():%A, %B %d, %Y}", "pros": pros}
+        if a.day != "any" and a.time in HOURS:
+            self.can_hold |= {slot["slot_id"] for pro in pros for slot in pro["open"]}
+            if not pros:
+                result["next"] = "Nothing is open then. Call find_pros again for that day with time any."
+        else:
+            self.offered = pros
+            result["next"] = "These times are on their screen. Ask which day and time they want. Don't pick for them."
+        return result
 
     def _propose_visit(self, a: ProposeVisit) -> dict:
+        if a.slot_id not in self.can_hold:
+            raise NotAllowed("The homeowner hasn't picked a day and time yet. Show open times and ask.")
         held = self.store.propose(self.conversation_id, a.job, a.slot_id)
         self.priced.setdefault(a.job, problem_for(a.job))
+        self.offered = []
         return {**held, "status": "Waiting for the homeowner to tap Confirm. Not booked."}
 
     def _not_home_repair(self, a: NotHomeRepair) -> dict:

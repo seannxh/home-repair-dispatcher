@@ -82,8 +82,9 @@ class Store:
                             (conversation_id,))
 
     @_one_at_a_time
-    def find_pros(self, job: str, day: str, part: str) -> list[dict]:
-        hours = {"any": (0, 24), "morning": (0, 12), "afternoon": (12, 17), "evening": (17, 24)}[part]
+    def find_pros(self, job: str, day: str, time: str) -> list[dict]:
+        """time is any, a part of the day, or an exact hour such as 10 AM."""
+        parts = {"any": range(24), "morning": range(12), "afternoon": range(12, 17), "evening": range(17, 24)}
         found = []
         for pro in self.db.execute(
             "SELECT u.id, u.name, p.rating, s.low, s.high FROM services s JOIN pros p ON p.user_id = s.pro_id "
@@ -96,11 +97,12 @@ class Store:
                 "ORDER BY starts_at", (pro["id"],),
             ):
                 start = datetime.fromisoformat(slot["starts_at"])
-                if start > self.now() and day in ("any", f"{start:%A}".lower()) and hours[0] <= start.hour < hours[1]:
-                    open_slots.append({"slot_id": slot["id"], "starts": _nice(start)})
+                if start > self.now() and day in ("any", f"{start:%A}".lower()) and (
+                        start.hour in parts[time] if time in parts else _hour(start) == time and start.minute == 0):
+                    open_slots.append((start, {"slot_id": slot["id"], "starts": _nice(start)}))
             if open_slots:
                 found.append({"name": pro["name"], "rating": pro["rating"], "posted_price": f"${pro['low']} to ${pro['high']}",
-                              "open": open_slots[:3]})
+                              "open": [s for _, s in (_two_a_day(open_slots) if day == "any" else open_slots)][:6]})
         return found
 
     @_one_at_a_time
@@ -172,6 +174,21 @@ class Store:
     @_one_at_a_time
     def booking_count(self) -> int:
         return self.db.execute("SELECT count(*) FROM bookings").fetchone()[0]
+
+
+def _two_a_day(slots: list[tuple[datetime, dict]]) -> list[tuple[datetime, dict]]:
+    """The first morning time and the first later time of each day, so the choice covers several days."""
+    seen, out = set(), []
+    for start, slot in slots:
+        half = (start.date(), start.hour < 12)
+        if half not in seen:
+            seen.add(half)
+            out.append((start, slot))
+    return out
+
+
+def _hour(start: datetime) -> str:
+    return f"{start.hour % 12 or 12} {start:%p}"
 
 
 def _nice(start: datetime) -> str:

@@ -3,12 +3,15 @@ It goes through the real agent loop and the real tools, which makes it good for 
 from __future__ import annotations
 
 import json
+import re
 from types import SimpleNamespace as Block
 
-DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday")
+from .tools import HOURS
+
+DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 JOBS = {"toilet": "toilet_repair", "drain": "drain_clog", "clog": "drain_clog", "faucet": "faucet_replace",
         "disposal": "garbage_disposal_repair", "ac ": "ac_repair", "dryer": "dryer_repair", "outlet": "outlet_replace"}
-WANTS_VISIT = ("book", "visit", "come", "send", "schedule", *DAYS)
+WANTS_VISIT = ("book", "visit", "come", "send", "schedule")
 
 
 class PracticeModel:
@@ -26,10 +29,16 @@ class PracticeModel:
     def _next(self, messages: list[dict]) -> list[Block]:
         typed = [m["content"].lower() + " " for m in messages if m["role"] == "user" and isinstance(m["content"], str)]
         start = max(i for i, m in enumerate(messages) if m["role"] == "user" and isinstance(m["content"], str))
+        everything = [json.loads(r["content"]) for m in messages if m["role"] == "user" and isinstance(m["content"], list)
+                      for r in m["content"]]
         results = [json.loads(r["content"]) for m in messages[start + 1:] if m["role"] == "user" for r in m["content"]]
         now = typed[-1]
         job = next((code for text in reversed(typed) for word, code in JOBS.items() if word in text), None)
-        wants = any(w in now for w in WANTS_VISIT)
+        day, time = _day(now), _time(now)
+        wants = day or time or any(w in now for w in WANTS_VISIT)
+        if time and not day:  # "10 am" answers "what time on Thursday?"
+            day = next((d for d in map(_day, reversed(typed)) if d), None)
+        find = _call("find_pros", job=job, day=day or "any", time=(time if day else None) or "any")
 
         if not results:
             if "gas" in now or "rotten egg" in now:
@@ -39,23 +48,43 @@ class PracticeModel:
             if not job:
                 return [_say("What needs fixing, and what do you see it doing?")]
             if wants and len(typed) > 1:
-                return [self._find(job, now)]
+                return [find]
+            if any(m["role"] == "system" for m in messages):
+                return [_say("Your visit is booked.")]
+            if any("proposal_id" in r for r in everything) and not any(word in now for word in JOBS):
+                return [_say("Your visit is held but not booked. Tap Confirm visit to book it.")]
             return [_call("get_price_range", job=job)]
         last = results[-1]
         if "rough_price" in last:
             if not last["can_book"]:
                 return [_say(f"{last['job']} usually runs {last['rough_price']}. I can't book that trade yet, only plumbing.")]
             if wants:
-                return [self._find(job, now)]
+                return [find]
             return [_say(f"{last['job']} usually runs {last['rough_price']}. Want me to find a time?")]
-        if last.get("pros"):
-            return [_call("propose_visit", job=job, slot_id=last["pros"][0]["open"][0]["slot_id"])]
-        if "posted_price" in last:
-            return [_say(f"{last['pro']} can come {last['starts']}. Their price is {last['posted_price']}. Tap Confirm if that works.")]
-        return [_say("I couldn't find an open time for that. What other day works?")]
+        if "proposal_id" in last:
+            return [_say(f"{last['pro']} can come {last['starts']}. Their price is {last['posted_price']}. Tap Confirm visit if that works.")]
+        if "pros" in last:
+            exact = day and time and sum("pros" in r for r in results) == 1
+            if exact and last["pros"]:
+                pro = next((p for p in last["pros"] if p["name"].lower() in now), last["pros"][0])
+                return [_call("propose_visit", job=job, slot_id=pro["open"][0]["slot_id"])]
+            if exact:
+                return [_call("find_pros", job=job, day=day, time="any")]
+            if not last["pros"]:
+                return [_say("Nothing is open then. What other day works?")]
+            if time and day:
+                return [_say(f"That time isn't open. Which of these works on {day.title()}?")]
+            return [_say(f"What time on {day.title()} works for you?" if day else "Which day and time work for you?")]
+        return [_say("I couldn't set that up. What day and time work for you?")]
 
-    def _find(self, job: str, text: str) -> Block:
-        return _call("find_pros", job=job, day=next((d for d in DAYS if d in text), "any"), part_of_day="any")
+
+def _day(text: str) -> str | None:
+    return next((d for d in DAYS if d in text), None)
+
+
+def _time(text: str) -> str | None:
+    found = re.search(r"\b(1[0-2]|[1-9])(?::00)?\s*([ap])\.?m\b", text)
+    return f"{found[1]} {found[2].upper()}M" if found and f"{found[1]} {found[2].upper()}M" in HOURS else None
 
 
 def _call(tool: str, **args) -> Block:

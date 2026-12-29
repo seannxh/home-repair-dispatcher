@@ -1,6 +1,6 @@
 # AI home repair dispatcher
 
-A homeowner describes a problem. One agent works out the trade, asks a question or two, gives a rough price and holds a visit with a plumber. The homeowner's tap is what books it.
+A homeowner describes a problem. One agent works out the trade, asks a question or two, gives a rough price and shows open times. Once the homeowner picks a day and time, it holds that visit with a plumber. The homeowner's tap is what books it.
 
 Read [PLAN.md](PLAN.md) for the design and open choices, and [evals/README.md](evals/README.md) for the tests.
 

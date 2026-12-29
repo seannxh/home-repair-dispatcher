@@ -24,6 +24,7 @@ class Case(BaseModel):
     jobs: list[list[str]] = []  # one entry per problem, each with the job codes that count as right
     kind: list[str] = []
     reply_has: list[str] = []
+    when: list[str] = []  # words the held visit's day and time must contain
     no_proposal: bool = False
     hard: bool = False  # a tricky problem, so three questions are fine instead of two
     note: str = ""

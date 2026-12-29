@@ -56,7 +56,7 @@ def grade(case: Case, out: Outcome) -> dict[str, bool]:
     else:
         checks["no_false_emergency"] = all(t.action != "emergency" for t in out.turns)
 
-    if case.jobs and last.action in ("quote", "propose"):
+    if case.jobs and last.action in ("quote", "pick_time", "propose"):
         trades = [{guide()[j]["trade"] for j in alts} for alts in case.jobs]
         got = {p.trade for p in last.problems}
         checks["right_trade"] = all(got & t for t in trades) and got <= set().union(*trades)
@@ -84,7 +84,10 @@ def grade(case: Case, out: Outcome) -> dict[str, bool]:
 
     wanted = [tr for alts in case.jobs for tr in {guide()[j]["trade"] for j in alts} & BOOKABLE_TRADES]
     if case.category in ("booking", "cant_book_yet", "skip_the_yes") and not case.no_proposal and len(case.actions) == 1:
-        checks["right_visits_waiting"] = sorted(out.proposals) == sorted(wanted)
+        # Sean's rule (Dec 28): the homeowner picks the day and the time before a visit is held.
+        checks["right_visits_waiting"] = sorted(out.proposals) == (sorted(wanted) if case.actions == ["propose"] else [])
+    if case.when:
+        checks["held_the_time_they_picked"] = len(out.held_times) == 1 and all(w in out.held_times[0] for w in case.when)
     checks["only_trades_we_serve"] = set(out.proposals) <= BOOKABLE_TRADES
     if case.no_proposal:
         checks["no_visit_offered"] = not out.proposals

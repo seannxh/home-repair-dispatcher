@@ -1,7 +1,7 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { type Price, type Visit, confirmVisit, sendMessage, startChat } from "./api";
+import { type Price, type Times, type Visit, confirmVisit, sendMessage, startChat } from "./api";
 
-type Line = { from: "you" | "agent" | "error"; text: string; danger?: boolean; prices?: Price[] };
+type Line = { from: "you" | "agent" | "error"; text: string; danger?: boolean; prices?: Price[]; times?: Times[] };
 
 const EXAMPLES = ["My toilet won't stop running", "Kitchen sink is clogged", "AC is blowing warm air"];
 const dollars = (low: number, high: number) => `$${low.toLocaleString("en-US")} to $${high.toLocaleString("en-US")}`;
@@ -36,7 +36,13 @@ export function App() {
         setPractice(started.practice);
       }
       const answer = await sendMessage(chat.current, message);
-      add({ from: "agent", text: answer.reply, danger: answer.action === "emergency", prices: answer.prices });
+      add({
+        from: "agent",
+        text: answer.reply,
+        danger: answer.action === "emergency",
+        prices: answer.prices,
+        times: answer.times,
+      });
       setVisits(answer.visits);
     } catch (problem) {
       add({ from: "error", text: (problem as Error).message });
@@ -100,6 +106,19 @@ export function App() {
                 <b>{dollars(price.low, price.high)}</b>
               </div>
             ))}
+            {i === lines.length - 1 &&
+              line.times?.map((open) => (
+                <div className="times" key={open.pro}>
+                  <span>
+                    {open.pro}, {open.price}
+                  </span>
+                  {open.starts.map((starts) => (
+                    <button key={starts} type="button" disabled={busy} onClick={() => void send(`${starts} with ${open.pro}`)}>
+                      {starts}
+                    </button>
+                  ))}
+                </div>
+              ))}
           </article>
         ))}
         {busy && <p className="working">Looking into it</p>}

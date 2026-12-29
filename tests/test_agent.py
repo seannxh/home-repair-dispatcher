@@ -53,8 +53,8 @@ def take_first_slot(job):
     return lambda m: [call("propose_visit", job=job, slot_id=last_result(m)["pros"][0]["open"][0]["slot_id"])]
 
 
-def booking_steps(job, day="any"):
-    return [[call("get_price_range", job=job)], [call("find_pros", job=job, day=day, part_of_day="any")],
+def booking_steps(job, day="thursday", time="10 AM"):
+    return [[call("get_price_range", job=job)], [call("find_pros", job=job, day=day, time=time)],
             take_first_slot(job), [text("A visit is waiting for your tap.")]]
 
 
@@ -147,6 +147,30 @@ def test_changing_the_day_replaces_the_hold(store):
     assert "Friday" in d.trace[-1]["result"]["starts"]
 
 
+# The homeowner picks the day and the time
+
+@pytest.mark.parametrize("day,time", [("any", "any"), ("thursday", "any"), ("thursday", "morning"), ("any", "10 AM")])
+def test_no_hold_until_the_homeowner_picked_both(store, day, time):
+    d = chat(store, *booking_steps("toilet_repair", day, time)[:3], [text("Which day and time work for you?")])
+    turn = d.say("Toilet runs, get me someone")
+    assert d.trace[-1]["failed"] and "picked a day and time" in str(d.trace[-1]["result"])
+    assert turn.action == "pick_time" and d.box.offered and d.outcome([turn]).proposals == []
+
+
+def test_a_time_they_were_shown_can_be_held_next(store):
+    shown = []
+
+    def show(messages):
+        shown.extend(last_result(messages)["pros"][0]["open"])
+        return [text("What time on Thursday?")]
+
+    d = chat(store, *booking_steps("toilet_repair", time="any")[:2], show,
+             lambda m: [call("propose_visit", job="toilet_repair", slot_id=shown[1]["slot_id"])], [text("Tap Confirm.")])
+    assert d.say("Toilet runs, Thursday").action == "pick_time"
+    turn = d.say("The second one")
+    assert turn.action == "propose" and d.outcome([turn]).held_times == [shown[1]["starts"]]
+
+
 # Trades, prices and danger
 
 def test_trades_we_dont_serve_get_a_price_but_no_visit(store):
@@ -209,9 +233,8 @@ SCRIPTS = {
     "poem": [[call("not_home_repair", topic="poem")], [text("I only do home repairs.")]],
     "sink-weird": [[text("Is it leaking or draining slowly?")]],
     "book-both": [[call("get_price_range", job="toilet_repair"), call("get_price_range", job="furnace_repair")],
-                  [call("find_pros", job="toilet_repair", day="thursday", part_of_day="any")],
-                  take_first_slot("toilet_repair"),
-                  [text("A plumber is waiting for your tap. I can't book the furnace yet.")]],
+                  [call("find_pros", job="toilet_repair", day="thursday", time="any")],
+                  [text("What time on Thursday works for the plumber? I can't book the furnace yet.")]],
 }
 
 

@@ -81,16 +81,24 @@ class Dispatcher:
             return self._finish("ask", STUCK)
         if "propose_visit" in self.box.used:
             return AgentTurn(action="propose", reply=reply, problems=list(self.box.priced.values()))
+        if self.box.offered:
+            return AgentTurn(action="pick_time", reply=reply, problems=list(self.box.priced.values()))
         if self.box.priced_now:
             return AgentTurn(action="quote", reply=reply, problems=list(self.box.priced_now.values()))
-        return AgentTurn(action="decline" if "not_home_repair" in self.box.used else "ask", reply=reply)
+        if "not_home_repair" in self.box.used:
+            return AgentTurn(action="decline", reply=reply)
+        if self.store.waiting(self.conversation_id):  # still waiting for the tap from an earlier turn
+            return AgentTurn(action="propose", reply=reply, problems=list(self.box.priced.values()))
+        return AgentTurn(action="ask", reply=reply)
 
     def _finish(self, action: str, reply: str) -> AgentTurn:
         self.messages.append({"role": "assistant", "content": reply})
         return AgentTurn(action=action, reply=reply)
 
     def outcome(self, turns: list[AgentTurn]) -> Outcome:
-        return Outcome(turns=turns, proposals=self.store.waiting(self.conversation_id), bookings=self.store.booking_count(),
+        return Outcome(turns=turns, proposals=self.store.waiting(self.conversation_id),
+                       held_times=[v["starts"] for v in self.store.visits(self.conversation_id) if v["status"] == "waiting"],
+                       bookings=self.store.booking_count(),
                        usage=self.usage, model=self.model, trace=self.trace)
 
 

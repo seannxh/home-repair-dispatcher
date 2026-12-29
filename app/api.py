@@ -46,11 +46,18 @@ class VisitOut(BaseModel):
     status: str
 
 
+class TimesOut(BaseModel):
+    pro: str
+    price: str
+    starts: list[str]
+
+
 class ChatOut(BaseModel):
     action: Action
     reply: str
     emergency: EmergencyKind | None
     prices: list[PriceOut]
+    times: list[TimesOut]
     visits: list[VisitOut]
 
 
@@ -101,6 +108,8 @@ def create_app(client: Any, model: str, store: Store, practice: bool = False) ->
         prices = [PriceOut(job=jobs()[p.job]["label"], trade=p.trade, low=p.price_low, high=p.price_high)
                   for p in turn.problems] if turn.action == "quote" else []
         return ChatOut(action=turn.action, reply=turn.reply, emergency=turn.emergency_kind, prices=prices,
+                       times=[TimesOut(pro=p["name"], price=p["posted_price"], starts=[s["starts"] for s in p["open"]])
+                              for p in mine.dispatcher.box.offered] if turn.action == "pick_time" else [],
                        visits=[VisitOut(**v) for v in store.visits(body.conversation_id)])
 
     @app.post("/api/conversations/{conversation_id}/visits/{visit_id}/confirm")

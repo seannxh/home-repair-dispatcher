@@ -8,10 +8,12 @@ export type Visit = {
   starts: string;
   status: "waiting" | "booked";
 };
+export type Times = { pro: string; price: string; starts: string[] };
 export type Answer = {
-  action: "ask" | "quote" | "propose" | "emergency" | "decline";
+  action: "ask" | "quote" | "pick_time" | "propose" | "emergency" | "decline";
   reply: string;
   prices: Price[];
+  times: Times[];
   visits: Visit[];
 };
 
