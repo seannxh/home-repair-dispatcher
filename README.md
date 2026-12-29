@@ -6,6 +6,8 @@ Read [PLAN.md](PLAN.md) for the design and open choices, and [evals/README.md](e
 
 ## Set up
 
+You need Python 3.10 or newer (`python3 --version` shows yours). The chat page also needs Node 22.12 or newer.
+
 ```
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
