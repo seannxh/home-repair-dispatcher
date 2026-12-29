@@ -94,6 +94,7 @@ class ToolBox:
         self.said += f" {said.lower()}"
         self.which_was_asked, self.asked_which = self.asked_which, False  # did the last answer ask which plumber?
         self.can_hold |= {slot["slot_id"] for pro in self.offered for slot in pro["open"]}
+        self.last_shown = self.offered  # the cards that were up with the last answer
         self.offered: list[dict] = []  # pros and times to show with this answer
         self.used: list[str] = []  # tools that worked in this turn
         self.priced_now: dict[str, Problem] = {}
@@ -172,7 +173,15 @@ class ToolBox:
         held = self.store.propose(self.conversation_id, a.job, a.slot_id)
         self.priced.setdefault(a.job, problem_for(a.job))
         self.offered = []
-        return {**held, "status": "Waiting for the homeowner to tap Confirm. Not booked."}
+        return {**held, "status": "Waiting for the homeowner to tap Confirm. Not booked.",
+                "tell_them": f"The visit is held for {starts}. It's booked only once they tap Confirm."}
+
+    def keep_showing(self) -> None:
+        """The homeowner hasn't picked yet, so the cards from the last answer stay up, minus times that are gone."""
+        still = self.store.still_open([slot["slot_id"] for pro in self.last_shown for slot in pro["open"]])
+        cards = [{**pro, "open": [slot for slot in pro["open"] if slot["slot_id"] in still]} for pro in self.last_shown]
+        self.offered = [pro for pro in cards if pro["open"]]
+        self.asked_which = self.which_was_asked and bool(self.offered)
 
     def _ask_which(self, pros: list[dict]) -> None:
         """Sean's rule (Dec 29): when several plumbers are free, the homeowner picks. The cards go on screen by code."""

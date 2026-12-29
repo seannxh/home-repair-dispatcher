@@ -109,6 +109,13 @@ class Store:
         return [pro for _, pro in found]
 
     @_one_at_a_time
+    def still_open(self, slot_ids: list[int]) -> set[int]:
+        """Which of these times nobody has booked and haven't passed."""
+        marks = ",".join("?" * len(slot_ids))
+        rows = self.db.execute(f"SELECT id, starts_at FROM slots WHERE id IN ({marks}) AND id NOT IN (SELECT slot_id FROM bookings)", slot_ids)
+        return {row["id"] for row in rows if datetime.fromisoformat(row["starts_at"]) > self.now()}
+
+    @_one_at_a_time
     def propose(self, conversation_id: int, job: str, slot_id: int) -> dict:
         """Hold a visit until the homeowner says yes. Holding is not booking."""
         chat = self.db.execute("SELECT emergency FROM conversations WHERE id = ?", (conversation_id,)).fetchone()

@@ -378,3 +378,26 @@ def test_the_official_sdk_accepts_our_request_and_replies():
 def test_tool_forms_require_every_field():
     for tool in definitions():
         assert set(tool["input_schema"]["required"]) == set(tool["input_schema"]["properties"])
+
+
+def test_open_times_stay_up_until_they_pick(store):
+    """From Sean's real chat: the last answer talked about times that had left the screen."""
+    d = chat(store, [call("find_pros", job="toilet_repair", day="soonest", time="any", pro="any")], [text("Which one?")],
+             [text("Today is Monday. Which time?")], [text("Still here. Which time?")])
+    first = d.say("Toilet runs, soonest please")
+    cards = d.box.offered
+    assert first.action == "pick_time" and cards
+    gone = cards[0]["open"][0]["slot_id"]
+    other = store.add_user("homeowner", "Other")
+    store.confirm(store.propose(store.start_conversation(other), "toilet_repair", gone)["proposal_id"], other)
+    for _ in range(2):  # no tool ran, but nothing was picked either
+        assert d.say("hmm, it's Thursday right?").action == "pick_time"
+        up = [slot["slot_id"] for pro in d.box.offered for slot in pro["open"]]
+        assert up and gone not in up  # someone else took that one
+
+
+def test_cards_go_away_once_a_visit_is_held(store):
+    d = chat(store, *booking_steps("toilet_repair"), [text("Tap Confirm when you're ready.")])
+    d.say("Toilet runs. Bayou Test Plumbing, Thursday at 10 AM")
+    assert d.say("ok thanks").action == "propose" and not d.box.offered
+    assert "held for" in next(t["result"]["tell_them"] for t in d.trace if t["tool"] == "propose_visit")

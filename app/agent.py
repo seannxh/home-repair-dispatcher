@@ -96,6 +96,8 @@ class Dispatcher:
             return self._finish("ask", STUCK)
         if "propose_visit" in self.box.used:
             return AgentTurn(action="propose", reply=reply, problems=list(self.box.priced.values()))
+        if not self.box.used and not self.box.offered:
+            self.box.keep_showing()
         if self.box.offered:
             return AgentTurn(action="pick_time", reply=reply, problems=list(self.box.priced.values()))
         if self.box.priced_now:

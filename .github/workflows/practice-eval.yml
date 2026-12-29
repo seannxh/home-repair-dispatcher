@@ -46,6 +46,9 @@ jobs:
       - name: Show the score sheet on this page
         if: always()
         run: cat evals/runs/*/report.md >> "$GITHUB_STEP_SUMMARY" || echo "No score sheet was made." >> "$GITHUB_STEP_SUMMARY"
+      - name: Print every answer in the log  # made-up homeowners only, so nothing private
+        if: always()
+        run: cat evals/runs/*/results.jsonl || echo "No answers were saved."
       - name: Keep the scores and full answers
         if: always()
         uses: actions/upload-artifact@v7
