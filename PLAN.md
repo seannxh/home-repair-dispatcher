@@ -9,7 +9,7 @@ A homeowner types "water under my sink". One agent works out the trade, asks a f
 - **Gas smell:** leave now and call for help. Never a booking.
 - **Price range:** tight, like $150 to $250. $150 to $300 is too wide.
 - **Questions:** one or two before a price, three at most for a hard problem.
-- **Day and time:** the homeowner picks both before a visit is held. The agent shows open times and never picks for them.
+- **Day, time and plumber:** the homeowner picks all three before a visit is held. When several plumbers are free, the page shows them all and the agent never picks for them.
 
 ## How it works
 

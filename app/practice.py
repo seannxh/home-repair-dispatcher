@@ -7,6 +7,7 @@ import re
 from datetime import datetime, timedelta
 from types import SimpleNamespace as Block
 
+from .demo_pros import MADE_UP
 from .tools import HOURS
 
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -44,14 +45,17 @@ class PracticeModel:
         job = next((code for text in reversed(typed) for word, code in JOBS.items() if word in text), None)
         day, time = self._day(now), _time(now)
         part = next((p for p in ("morning", "afternoon", "evening") if p in now), None)
+        named = next((name for name, *_ in MADE_UP if name.lower() in now), None)
+        if named and not time:  # just a name answers "which plumber?"
+            time = next((t for t in map(_time, reversed(typed)) if t), None)
         priced = next((r for r in reversed(everything) if "rough_price" in r), None)
         new_job = any(word in now for word in JOBS)
-        wants = day or time or any(w in now for w in WANTS_VISIT)
+        wants = named or day or time or any(w in now for w in WANTS_VISIT)
         if (time or part) and not day:  # "10 am" answers "what time on Thursday?"
             day = next((d for d in map(self._day, reversed(typed)) if d), None)
         soonest = bool(SOONEST.search(now)) and not day
         wants = wants or soonest
-        find = _call("find_pros", job=job, day=day or ("soonest" if soonest else "any"), time=(time if day else None) or part or "any")
+        find = _call("find_pros", job=job, day=day or ("soonest" if soonest else "any"), time=(time if day else None) or part or "any", pro=named or "any")
 
         if not results:
             if "gas" in now or "rotten egg" in now:
@@ -83,10 +87,11 @@ class PracticeModel:
         if "pros" in last:
             exact = day and time and sum("pros" in r for r in results) == 1
             if exact and last["pros"]:
-                pro = next((p for p in last["pros"] if p["name"].lower() in now), last["pros"][0])
-                return [_call("propose_visit", job=job, slot_id=pro["open"][0]["slot_id"])]
+                if len(last["pros"]) > 1:
+                    return [_say(f"{len(last['pros'])} plumbers are free then. Which one do you want?")]
+                return [_call("propose_visit", job=job, slot_id=last["pros"][0]["open"][0]["slot_id"])]
             if exact:
-                return [_call("find_pros", job=job, day=day, time="any")]
+                return [_call("find_pros", job=job, day=day, time="any", pro="any")]
             if "for the day and time they asked" in last.get("tell_them", ""):
                 return [_say("Nothing is open then. These are the soonest times. Which one works?")]
             if soonest:

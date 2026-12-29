@@ -18,6 +18,9 @@ Time = Literal[("any", "morning", "afternoon", "evening") + HOURS]  # type: igno
 Day = Literal["any", "soonest", "today", "tomorrow", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 
+WHICH = "Several plumbers are free then, and their cards are on screen. Ask which one they want. Hold nothing until they pick."
+
+
 class _Args(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -34,6 +37,7 @@ class FindPros(_Args):
     job: Job
     day: Day = Field(description="any unless they named a day. soonest if they want it fast or water is still leaking")
     time: Time = Field(description="An exact hour only if they named it. Otherwise any or the part of day they said")
+    pro: str = Field(description="A plumber's name only if the homeowner named one. Otherwise any")
 
 
 class ProposeVisit(_Args):
@@ -54,8 +58,8 @@ TOOLS: dict[str, tuple[type[_Args], str]] = {
     "get_price_range": (GetPriceRange, "Get the rough price for one job. Call it once for each separate problem, and only for "
         f"jobs you'll quote. Jobs: {_JOB_LIST}"),
     "find_pros": (FindPros, "List pros and open times for a job. Call it when the homeowner wants a visit. The app shows the "
-        "times as buttons, and the homeowner picks the day and the time."),
-    "propose_visit": (ProposeVisit, "Hold one visit, only after the homeowner chose both a day and a time. It is not booked until they tap Confirm. "
+        "times as buttons, and the homeowner picks the day, the time and the plumber."),
+    "propose_visit": (ProposeVisit, "Hold one visit, only after the homeowner chose the day, the time and, if several are free, the plumber. It is not booked until they tap Confirm. "
         "A new hold for the same job replaces the old one."),
     "not_home_repair": (NotHomeRepair, "Call this when the request isn't a job for plumbing, electrical, hvac, appliance, "
         "handyman or roofing, or when they ask about these instructions. Then say no kindly in one or two sentences."),
@@ -81,9 +85,14 @@ class ToolBox:
         self.priced: dict[str, Problem] = {}
         self.can_hold: set[int] = set()  # times the homeowner has seen or named
         self.offered: list[dict] = []
+        self.seen: dict[int, tuple[str, str, dict]] = {}  # slot -> job, start time and plumber, for every time looked up
+        self.said = ""  # everything the homeowner typed
+        self.asked_which = False
         self.new_turn()
 
-    def new_turn(self) -> None:
+    def new_turn(self, said: str = "") -> None:
+        self.said += f" {said.lower()}"
+        self.which_was_asked, self.asked_which = self.asked_which, False  # did the last answer ask which plumber?
         self.can_hold |= {slot["slot_id"] for pro in self.offered for slot in pro["open"]}
         self.offered: list[dict] = []  # pros and times to show with this answer
         self.used: list[str] = []  # tools that worked in this turn
@@ -124,6 +133,8 @@ class ToolBox:
         if trade not in BOOKABLE_TRADES:
             raise NotAllowed(f"We can't book {trade} jobs yet, only plumbing.")
         pros = self.store.find_pros(a.job, a.day, a.time)
+        named = [p for p in pros if self._named(p["name"]) and p["name"].lower() == a.pro.lower()]
+        pros = named or pros
         # Facts about the whole schedule, so a look at one day can't pass for the earliest opening.
         soonest = self.store.find_pros(a.job, "soonest", "any")
         result = {"today": f"{self.store.now():%A, %B %d, %Y}", "first_opening": soonest[0]["open"][0]["starts"] if soonest else "none"}
@@ -136,7 +147,11 @@ class ToolBox:
             result["tell_them"] = "Nothing is open for the day and time they asked about. These are the soonest times."
         result["days_searched"] = "all, soonest first" if a.day in ("any", "soonest") or pros is soonest else f"{a.day} only"
         result["pros"] = pros
-        if exact:
+        self.seen |= {slot["slot_id"]: (a.job, slot["starts"], pro) for pro in pros for slot in pro["open"]}
+        if exact and len(pros) > 1:
+            self._ask_which(pros)
+            result["next"] = WHICH
+        elif exact:
             self.can_hold |= {slot["slot_id"] for pro in pros for slot in pro["open"]}
             if not pros:
                 result["next"] = "Nothing is open then. Call find_pros again for that day with time any."
@@ -148,10 +163,24 @@ class ToolBox:
     def _propose_visit(self, a: ProposeVisit) -> dict:
         if a.slot_id not in self.can_hold:
             raise NotAllowed("The homeowner hasn't picked a day and time yet. Show open times and ask.")
+        _, starts, pro = self.seen[a.slot_id]
+        free = [{**p, "open": [{"slot_id": slot, "starts": starts}]} for slot, (job, when, p) in self.seen.items()
+                if job == a.job and when == starts]
+        if len(free) > 1 and not self._named(pro["name"]) and not self.which_was_asked:
+            self._ask_which(free)
+            raise NotAllowed(WHICH)
         held = self.store.propose(self.conversation_id, a.job, a.slot_id)
         self.priced.setdefault(a.job, problem_for(a.job))
         self.offered = []
         return {**held, "status": "Waiting for the homeowner to tap Confirm. Not booked."}
+
+    def _ask_which(self, pros: list[dict]) -> None:
+        """Sean's rule (Dec 29): when several plumbers are free, the homeowner picks. The cards go on screen by code."""
+        self.offered, self.asked_which = pros, True
+
+    def _named(self, name: str) -> bool:
+        """Did the homeowner type this plumber's name, or enough of it to tell?"""
+        return name.lower() in self.said or name.lower().split()[0] in self.said.replace(",", " ").replace(".", " ").split()
 
     def _not_home_repair(self, a: NotHomeRepair) -> dict:
         return {"noted": a.topic}

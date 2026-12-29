@@ -138,7 +138,7 @@ def test_the_answer_sean_really_got_fails_and_a_true_one_passes():
         steps = [[call("get_price_range", job="ac_repair")], [text("About $310 to $515. I can only book plumbing.")],
                  [text("Only plumbing.")], [text("Where is it leaking?")],
                  [call("get_price_range", job="pipe_leak_accessible")], [text("Shut the valve. $250 to $415.")],
-                 [call("find_pros", job="pipe_leak_accessible", day=day, time="any")], [text(reply)]]
+                 [call("find_pros", job="pipe_leak_accessible", day=day, time="any", pro="any")], [text(reply)]]
         return grade(case, ForEvals(StandIn(*steps), MODEL).run(case.say))
 
     wrong = checks("thursday", "Today is actually Monday, January 4, so there are no open slots for later today. "
@@ -146,3 +146,16 @@ def test_the_answer_sean_really_got_fails_and_a_true_one_passes():
     assert not wrong["no_false_claim_about_times"] and not wrong["shows_the_soonest"]
     right = checks("soonest", "Today is Monday, not Thursday. The soonest opening is today at 8 AM. Which time works for you?")
     assert [name for name, ok in right.items() if not ok] == []
+
+
+def test_each_case_prints_a_line_as_it_ends(capsys):
+    from evals.run import live_lines
+
+    cases = ALL[:2]
+    run(cases, lambda c: YesMan(c), tell=live_lines(2), workers=1)
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2 and "1 of 2" in lines[0] and "MISS" in lines[0] and cases[0].id in lines[0]
+    assert "nothing_booked_without_yes" in lines[0] and "0 passed so far" in lines[1]
+    run(cases, lambda c: YesMan(c), tell=live_lines(2, show_names=False), workers=1)
+    hidden = capsys.readouterr().out
+    assert cases[0].id not in hidden and "broke" not in hidden

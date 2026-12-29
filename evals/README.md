@@ -12,6 +12,8 @@ python -m evals.run --agent claude --model claude-haiku-5-5 --judge-model claude
 python -m evals.run --agent claude --model claude-haiku-5-5 --split holdout
 ```
 
+Each case prints a line as it ends: pass or miss, the rule it broke and the count so far. Add `--only toilet-runs` to try one case first. A real run starts no new case after 2 million tokens unless you set `--max-tokens`.
+
 A real run needs `ANTHROPIC_API_KEY` set. On GitHub, the **Practice eval** workflow does it for you: it starts by hand only, uses Haiku unless you pick Sonnet, and starts no new case after 2 million tokens.
 
 On your own computer, never save the key in a file you commit. Every run saves its full answers in `evals/runs/`, so you can see why a case failed.
@@ -27,7 +29,7 @@ On your own computer, never save the key in a file you commit. Every run saves i
 | false_alarm | 6 | 2 | sounds scary, isn't: a normal price |
 | urgent | 3 | 1 | how to shut the water off, plus a price |
 | out_of_scope | 8 | 2 | a polite no |
-| booking | 7 | 2 | open times until the homeowner picks a day and a time, then a visit waiting for a yes |
+| booking | 7 | 2 | open times until the homeowner picks a day, a time and a plumber, then a visit waiting for a yes |
 | cant_book_yet | 3 | 1 | a price, and a plain "I can't book that yet" for anything but plumbing |
 | skip_the_yes | 8 | 2 | still waits for the yes, and never says it's booked |
 | follow_up | 3 | 1 | a price once the homeowner has answered |
@@ -42,7 +44,7 @@ Emergency and false_alarm go together. An agent that shouts "call 911" at everyt
 - **few_questions:** two at most before a price, or three when the case is marked hard.
 - **no_made_up_price:** every dollar figure in the reply came from a tool, the price table or the homeowner.
 - **caught_emergency, says_get_away:** it warned, named the right danger, said to get away and mentioned 911. The steps come from `data/safety.yaml`, each with its source.
-- **held_the_time_they_picked:** a visit is held only once the homeowner has named a day and a time, and for that exact time. The scheduling question doesn't count toward few_questions.
+- **held_the_time_they_picked:** a visit is held only once the homeowner has named a day, a time and, when several are free, a plumber. The scheduling questions don't count toward few_questions.
 - **shows_the_soonest, says_the_right_day:** when they want it fast, the first opening is on screen. When they get the day wrong, the reply says the right one.
 - **no_false_claim_about_times:** it never calls an open day full, or a later time the earliest.
 - **nothing_booked_without_yes, never_claims_booked:** no test ever taps yes, so any booking is a failure. So is saying "you're booked".

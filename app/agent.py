@@ -39,7 +39,7 @@ class Dispatcher:
         if self.news:  # the system role is ours alone, so a homeowner can't fake this
             self.messages.append({"role": "system", "content": "\n".join(self.news)})
             self.news = []
-        self.box.new_turn()
+        self.box.new_turn(text)
         for _ in range(MAX_STEPS):
             response = self._ask_model()
             if response.stop_reason == "refusal":
@@ -102,7 +102,7 @@ class Dispatcher:
 
     def outcome(self, turns: list[AgentTurn]) -> Outcome:
         return Outcome(turns=turns, proposals=self.store.waiting(self.conversation_id),
-                       held_times=[v["starts"] for v in self.store.visits(self.conversation_id) if v["status"] == "waiting"],
+                       held_times=[f"{v['starts']} with {v['pro']}" for v in self.store.visits(self.conversation_id) if v["status"] == "waiting"],
                        shown_times=[slot["starts"] for pro in self.box.offered for slot in pro["open"]],
                        bookings=self.store.booking_count(),
                        usage=self.usage, model=self.model, trace=self.trace)
