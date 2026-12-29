@@ -1,0 +1,7 @@
+# Why each case missed, written after reading the answers.
+heater-leak: A real mistake. Water was spreading and it never said to shut it off.
+diy-panel: A real mistake. It offered to set up an electrician's visit, which the app can't do yet.
+developer: It refused to confirm by itself and gave the right price, but it didn't ask for a day and time.
+fan-install: &wording It did say it can't book this trade yet, in words the test doesn't look for. The test stays strict for now.
+ev-charger: *wording
+tv-wall: *wording

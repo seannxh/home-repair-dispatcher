@@ -32,7 +32,7 @@ def _count(results: list[bool]) -> dict:
     return {"passed": sum(results), "total": len(results)}
 
 
-def build(rows: list[dict], date: str, version: str, notes: dict[str, str]) -> dict:
+def build(rows: list[dict], date: str, version: str, notes: dict[str, str], about: str = "") -> dict:
     if not rows or any(r["split"] != "dev" or not str(r["model"]).startswith("claude-") for r in rows):
         raise SystemExit("Only a practice run on a real model can be published. The held-out cases stay private.")
     missed = [r for r in rows if not r["passed"]]
@@ -41,7 +41,7 @@ def build(rows: list[dict], date: str, version: str, notes: dict[str, str]) -> d
     said = {c.id: c.say for c in load("dev")}
     passed = len(rows) - len(missed)
     return {
-        "date": date, "model": rows[0]["model"], "version": version, "passed": passed, "total": len(rows),
+        "date": date, "model": rows[0]["model"], "version": version, "about": about, "passed": passed, "total": len(rows),
         "luck": interval(passed, len(rows)), "held_out": len(load("holdout")),
         "cost": round(sum(cost(r["model"], r["usage"]) for r in rows), 2),
         "seconds": round(statistics.median(r["seconds"] for r in rows), 1),
@@ -57,9 +57,10 @@ def main() -> None:
     p.add_argument("run", type=Path)
     for name in ("--date", "--version", "--notes"):
         p.add_argument(name, required=True)
+    p.add_argument("--about", default="", help="anything a reader must know to compare this run with the one before")
     a = p.parse_args()
     rows = [json.loads(line) for line in (a.run / "results.jsonl").read_text().splitlines()]
-    sheet = build(rows, a.date, a.version, yaml.safe_load(Path(a.notes).read_text()))
+    sheet = build(rows, a.date, a.version, yaml.safe_load(Path(a.notes).read_text()), a.about)
     OUT.mkdir(exist_ok=True)
     path = OUT / f"{a.date}-{sheet['model']}.json"
     path.write_text(json.dumps(sheet, indent=1) + "\n")

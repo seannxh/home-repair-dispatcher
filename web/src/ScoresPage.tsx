@@ -17,11 +17,12 @@ export function ScoresPage() {
   if (problem) return <main className="scores"><p>{problem}</p></main>;
   if (!runs) return <main className="scores"><p>Loading the scores</p></main>;
   if (!runs.length) return <main className="scores"><p>No real run has been saved yet.</p></main>;
-  const run = runs[0];
+  const [run, ...earlier] = runs;
 
   return (
     <main className="scores">
       <section className="headline">
+        <p className="kind">Practice score</p>
         <h1>
           {run.passed} of {run.total} cases passed
         </h1>
@@ -40,6 +41,7 @@ export function ScoresPage() {
           <dt>Speed</dt>
           <dd>{run.seconds} seconds for a typical conversation</dd>
         </dl>
+        {run.about && <p className="about">{run.about}</p>}
       </section>
 
       <section>
@@ -95,8 +97,29 @@ export function ScoresPage() {
         ))}
       </section>
 
+      {earlier.length > 0 && (
+        <section>
+          <h2>Earlier runs</h2>
+          <table>
+            <tbody>
+              {earlier.map((old) => (
+                <tr key={old.date}>
+                  <th scope="row">
+                    {longDate(old.date)}
+                    <span>{old.version}</span>
+                  </th>
+                  <td>
+                    {old.passed} of {old.total}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
       <p className="fine">
-        These are practice cases, written by an AI and not by real homeowners. Another {run.held_out} are kept aside as a final test and aren't shown here.
+        These are practice cases, written by an AI and not by real homeowners. The agent was fixed after reading its misses here, so a new case could go worse. Another {run.held_out} cases are kept aside for one final test and haven't been run yet.
       </p>
     </main>
   );

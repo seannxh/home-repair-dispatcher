@@ -244,10 +244,13 @@ def test_the_stream_guards_the_chat_and_hides_failures(app, store):
 def test_scores_are_the_real_run_and_show_no_held_out_case(app):
     from evals.cases import load
 
-    sheet = TestClient(app).get("/api/scores").json()[0]
-    assert (sheet["date"], sheet["model"], sheet["passed"], sheet["total"]) == ("2026-12-28", "claude-haiku-5-5", 63, 78)
-    assert sum(g["passed"] for g in sheet["groups"]) == 63 and len(sheet["misses"]) == 15
-    assert not {m["id"] for m in sheet["misses"]} & {c.id for c in load("holdout")}
+    sheets = TestClient(app).get("/api/scores").json()
+    assert [(s["date"], s["passed"], s["total"]) for s in sheets] == [("2026-12-29", 73, 79), ("2026-12-28", 63, 78)]
+    assert "72 of 79" in sheets[0]["about"]  # the same answers under the older, stricter tests
+    for sheet in sheets:
+        assert sheet["model"] == "claude-haiku-5-5" and sum(g["passed"] for g in sheet["groups"]) == sheet["passed"]
+        assert len(sheet["misses"]) == sheet["total"] - sheet["passed"]
+        assert not {m["id"] for m in sheet["misses"]} & {c.id for c in load("holdout")}
 
 
 def test_only_a_real_practice_run_can_be_published():

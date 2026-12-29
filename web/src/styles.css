@@ -7,6 +7,8 @@
   --main: #0b6272;
   --on-main: #ffffff;
   --track: #dbe5e8;
+  --star: #b26a00;
+  --lift: 0 1px 2px rgb(16 33 42 / 0.06), 0 6px 18px rgb(16 33 42 / 0.06);
   --good: #1d6b43;
   --danger: #a3201b;
   --danger-bg: #fdecea;
@@ -30,6 +32,8 @@
     --main: #6cc6d6;
     --on-main: #08262d;
     --track: #34474f;
+    --star: #f2b84b;
+    --lift: none;
     --good: #7fd3a5;
     --danger: #ffb4ad;
     --danger-bg: #44191a;
@@ -42,14 +46,18 @@ h1, h2, h3, p { margin: 0; }
 h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.02em; text-wrap: balance; }
 button { min-height: 2.75rem; padding: 0.5rem 1rem; font: inherit; font-weight: 600; color: var(--on-main); background: var(--main); border: 0; border-radius: 0.6rem; cursor: pointer; }
 button.quiet { font-weight: 400; color: var(--ink); background: var(--card); border: 1px solid var(--line); }
-button.quiet:hover:enabled { border-color: var(--main); }
+button:hover:enabled { filter: brightness(1.08); }
+button.quiet:hover:enabled { border-color: var(--main); filter: none; }
 button:disabled { opacity: 0.5; cursor: default; }
 summary { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
 .hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Top bar */
-.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1.5rem; padding: 0 1rem; background: var(--card); border-bottom: 1px solid var(--line); }
+.top { background: var(--card); border-bottom: 1px solid var(--line); }
+.top > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1.5rem; max-width: 78rem; margin: 0 auto; padding: 0 1rem; }
+.top strong { display: flex; align-items: center; gap: 0.5rem; letter-spacing: -0.01em; }
+.top svg { width: 1.35rem; height: 1.35rem; fill: var(--main); }
 .top nav { display: flex; gap: 1.25rem; }
 .top a { padding: 0.85rem 0; color: var(--soft); text-decoration: none; border-bottom: 3px solid transparent; }
 .top a[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--main); }
@@ -57,13 +65,14 @@ summary { cursor: pointer; }
 /* Chat page. On a phone it's one column: chat, steps, message box. */
 .desk { display: grid; gap: 1rem; max-width: 78rem; min-height: calc(100dvh - 3.3rem); margin: 0 auto; padding: 0 1rem; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto auto; }
 .chat { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; padding-top: 1.5rem; }
-.intro p { margin-top: 0.25rem; color: var(--soft); }
+.intro { margin-bottom: 0.5rem; }
+.intro p { max-width: 34rem; margin-top: 0.4rem; color: var(--soft); }
 .practice { padding: 0.5rem 0.75rem; color: var(--soft); border: 1px dashed var(--soft); border-radius: 0.6rem; }
 .examples { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .line { max-width: 85%; padding: 0.65rem 0.9rem; border-radius: 0.9rem; overflow-wrap: anywhere; }
 .line > p { white-space: pre-wrap; }
-.line.you { align-self: flex-end; background: var(--main); color: var(--on-main); }
-.line.agent { align-self: flex-start; background: var(--card); border: 1px solid var(--line); }
+.line.you { align-self: flex-end; background: var(--main); color: var(--on-main); border-bottom-right-radius: 0.25rem; }
+.line.agent { align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 0.25rem; box-shadow: var(--lift); }
 .line.error { align-self: flex-start; color: var(--danger); border: 1px solid currentColor; }
 .line.danger { max-width: 100%; background: var(--danger-bg); color: var(--danger); border: 2px solid currentColor; font-size: 1.1rem; }
 .line.danger strong { display: block; margin-bottom: 0.25rem; font-size: 1.25rem; }
@@ -76,15 +85,17 @@ summary { cursor: pointer; }
 .plumbers { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
 .plumber { padding: 0.9rem; border: 1px solid var(--line); border-radius: 0.6rem; }
 .plumber h3 { font-size: 1.05rem; }
-.plumber > p { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
-.plumber > p > span { color: var(--soft); }
+.plumber header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; }
+.rating { display: flex; align-items: center; gap: 0.35rem; font-size: 0.95rem; color: var(--soft); }
+.rating svg { width: 1rem; height: 1rem; fill: var(--star); }
 .times { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin-top: 0.6rem; }
 .times > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
 .times > div > span { flex-basis: 100%; font-size: 0.9rem; color: var(--soft); }
-.times button { padding: 0.4rem 0.8rem; }
+.times button { padding: 0.4rem 0.8rem; font-variant-numeric: tabular-nums; }
+.times button:hover:enabled { color: var(--on-main); background: var(--main); }
 
 /* The visit that waits for a yes */
-.visit { padding: 1rem; background: var(--card); border: 2px solid var(--main); border-radius: 0.9rem; }
+.visit { padding: 1.1rem; background: var(--card); border: 2px solid var(--main); border-radius: 0.9rem; box-shadow: var(--lift); }
 .visit.booked { border-color: var(--good); }
 .visit h2 { margin-bottom: 0.6rem; font-size: 1.1rem; color: var(--main); }
 .visit.booked h2 { color: var(--good); }
@@ -123,6 +134,9 @@ small { grid-column: 1 / -1; color: var(--soft); }
 .scores h2 { margin-bottom: 0.75rem; font-size: 1.2rem; }
 .headline h1 { font-size: clamp(2rem, 7vw, 3.25rem); }
 .headline p { max-width: 40rem; margin: 0.5rem 0 1.25rem; }
+.headline .kind { margin: 0; font-weight: 600; color: var(--main); }
+.headline .about { margin: 1.25rem 0 0; padding: 0.75rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.6rem; }
+.scores th span { display: block; font-size: 0.9rem; color: var(--soft); }
 .safety { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
 .safety li { padding-top: 0.6rem; border-top: 3px solid var(--good); }
 .safety b { display: block; font-size: 1.35rem; }
@@ -144,5 +158,5 @@ small { grid-column: 1 / -1; color: var(--soft); }
   form { grid-column: 1; }
 }
 @media (max-width: 32rem) {
-  .meter { width: 28%; }
+  .meter { width: 22%; }
 }

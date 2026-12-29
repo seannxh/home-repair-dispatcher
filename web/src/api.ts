@@ -32,6 +32,7 @@ export type Scores = {
   date: string;
   model: string;
   version: string;
+  about?: string; // what a reader must know to compare this run with the one before
   passed: number;
   total: number;
   luck: [number, number];

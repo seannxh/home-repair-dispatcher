@@ -128,7 +128,7 @@ export function Chat() {
         {busy && <p className="working">{doing ?? "Reading your message"}</p>}
         {visits.map((visit) => (
           <article key={visit.id} className={`visit ${visit.status}`}>
-            <h2>{visit.status === "booked" ? "Booked" : "Waiting for your yes"}</h2>
+            <h2>{visit.status === "booked" ? "Your visit is booked" : "Held for you, not booked yet"}</h2>
             <dl>
               <dt>Who</dt>
               <dd>
@@ -166,7 +166,7 @@ export function Chat() {
           Send
         </button>
         <small>
-          Smell gas, or see smoke or fire? Leave now, then call 911 from outside. This is a demo, and every plumber in it is made up.
+          Smell gas, or see smoke or fire? Leave now, then call 911 from outside. This is a demo with made-up plumbers.
         </small>
       </form>
     </main>
