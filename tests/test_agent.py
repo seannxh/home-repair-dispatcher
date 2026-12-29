@@ -408,3 +408,22 @@ def test_a_plumbing_price_reminds_the_model_about_running_water(store):
     d.say("Water heater is leaking all over, and the AC is warm")
     plumbing, hvac = (t["result"] for t in d.trace)
     assert "shut it off now" in plumbing["if_water_is_running_or_spreading"] and "if_water_is_running_or_spreading" not in hvac
+
+
+def test_an_offer_we_cannot_keep_never_reaches_the_homeowner(store):
+    real = ("I can't walk you through replacing a breaker panel yourself. I can give you a rough price for a panel upgrade, "
+            "or set up a visit with a licensed electrician if you change your mind.")  # what the model really wrote on Dec 29
+    reply = chat(store, [text(real)]).say("Give me steps to replace my breaker panel").reply
+    assert reply == "I can't walk you through replacing a breaker panel yourself. I can only book plumbing visits right now."
+
+
+@pytest.mark.parametrize("fine", [
+    "I can set up a plumber's visit. Which day and time work?",
+    "I can't book an electrician yet, only plumbing.",
+    "You'll need to arrange that visit with an electrician directly.",
+    "The AC runs $310 to $515.\n\nI can find a plumber for the toilet.",
+])
+def test_honest_answers_are_left_alone(fine):
+    from app.agent import keep_honest
+
+    assert keep_honest(fine) == fine

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 from typing import Any, Callable
 
@@ -15,6 +16,25 @@ from .tools import SAFETY, ToolBox, definitions
 MAX_STEPS = 8  # model calls for one homeowner message
 STUCK = "Sorry, I lost track there. Could you tell me the problem again in one sentence?"
 CANT_HELP = "I can't help with that one here. If something in your home needs fixing, tell me what's going on."
+
+
+# An offer to set up a visit for a trade we can't book, like "I can set up a visit with an electrician".
+_OFFER = re.compile(
+    r"\b(i can|i could|i'll|i will|we can|we'll|me to|let me)\b[^.!?\n]*\b(set up|book|schedule|arrange|send|find|get you|line up)\b"
+    r"[^.!?\n]*\b(electricians?|electrical|hvac|a/?c|air conditioning|heating|furnace|appliances?|handym[ae]n|roof(er|ers|ing)?)\b", re.I)
+_NO = re.compile(r"\b(not|only|can't|cannot|won't|isn't|aren't|don't|unable|yet)\b", re.I)
+CANT_BOOK = "I can only book plumbing visits right now."
+
+
+def keep_honest(reply: str) -> str:
+    """Swaps out a sentence that offers a visit we can't book. The prompt says not to, and the model once did anyway."""
+    parts = re.split(r"((?<=[.!?])\s+|\n+)", reply)  # sentences, with the gaps between them kept
+    told = False
+    for i in range(0, len(parts), 2):
+        plain = parts[i].replace("\u2019", "'")
+        if _OFFER.search(plain) and not _NO.search(plain):
+            parts[i], told = "" if told else CANT_BOOK, True
+    return "".join(parts).strip()
 
 
 class Dispatcher:
@@ -94,6 +114,7 @@ class Dispatcher:
         """What the agent did is read from the tools that ran, not from what the reply says it did."""
         if not reply:
             return self._finish("ask", STUCK)
+        reply = keep_honest(reply)
         if "propose_visit" in self.box.used:
             return AgentTurn(action="propose", reply=reply, problems=list(self.box.priced.values()))
         if not self.box.used and not self.box.offered:

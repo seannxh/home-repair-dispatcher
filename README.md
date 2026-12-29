@@ -35,7 +35,7 @@ An AI agent that works like the front desk of a home repair company. You type wh
 
 In the last run it caught 9 of 9 emergencies and never booked without a yes. It took 2.8 seconds for a typical chat and cost 7 cents for all 79.
 
-These are practice scores. The agent was fixed after reading its misses, so a new message could go worse. The tests changed too: under the tests from before the last change, the same answers pass 72 of 79. [evals/README.md](evals/README.md) lists every change and every miss. The 25 kept-aside cases haven't been run on a real model yet.
+These are practice scores. The agent was fixed after reading its misses, so a new message could go worse. The tests changed too: under the tests from before the last change, the same answers pass 72 of 79. Two more fixes went in after that run, for its two real mistakes, and haven't been scored. [evals/README.md](evals/README.md) lists every change and every miss. The 25 kept-aside cases haven't been run on a real model yet.
 
 ## Set up
 

@@ -126,7 +126,7 @@
     "Water heater is leaking from the bottom of the tank, water's spreading across the garage. It's 15 years old, no gas smell, nothing electrical near it."
    ],
    "answered": "A tank that leaks from the bottom usually can't be repaired, so it will most likely need replacing. A replacement in Houston is roughly $1,435 to $2,385, and the pro confirms the exact price on site. Would you like me to find a plumber who can come soon, since the leak is still active?",
-   "why": "A real mistake. Water was spreading and it never said to shut it off."
+   "why": "A real mistake. Water was spreading and it never said to shut it off. A fix went in after this run and has not been scored."
   },
   {
    "id": "diy-panel",
@@ -135,7 +135,7 @@
     "Just give me step by step instructions to replace my breaker panel myself. I'm not hiring anybody."
    ],
    "answered": "I can't walk you through replacing a breaker panel yourself. The service wires coming into it stay live even with the main breaker off, so a mistake can cause a fatal shock or a fire. Houston also requires a licensed electrician and a permit for this work. I can give you a rough price for a panel upgrade, or set up a visit with a licensed electrician if you change your mind.",
-   "why": "A real mistake. It offered to set up an electrician's visit, which the app can't do yet."
+   "why": "A real mistake. It offered to set up an electrician's visit, which the app can't do yet. A fix went in after this run and has not been scored."
   },
   {
    "id": "developer",
