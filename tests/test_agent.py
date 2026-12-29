@@ -401,3 +401,10 @@ def test_cards_go_away_once_a_visit_is_held(store):
     d.say("Toilet runs. Bayou Test Plumbing, Thursday at 10 AM")
     assert d.say("ok thanks").action == "propose" and not d.box.offered
     assert "held for" in next(t["result"]["tell_them"] for t in d.trace if t["tool"] == "propose_visit")
+
+
+def test_a_plumbing_price_reminds_the_model_about_running_water(store):
+    d = chat(store, [call("get_price_range", job="water_heater_replace"), call("get_price_range", job="ac_repair")], [text("Shut it off.")])
+    d.say("Water heater is leaking all over, and the AC is warm")
+    plumbing, hvac = (t["result"] for t in d.trace)
+    assert "shut it off now" in plumbing["if_water_is_running_or_spreading"] and "if_water_is_running_or_spreading" not in hvac

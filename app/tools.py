@@ -1,4 +1,4 @@
-"""The agent's four tools. There is no booking tool, so no message can talk the agent into booking."""
+"""The agent's five tools. There is no booking tool, so no message can talk the agent into booking."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -125,6 +125,8 @@ class ToolBox:
                   "can_book": p.trade in BOOKABLE_TRADES}
         if not result["can_book"]:
             result["tell_them"] = "You can't book this trade yet. Only plumbing visits can be booked."
+        if p.trade == "plumbing":  # said here too, because the model reads this right before it answers
+            result["if_water_is_running_or_spreading"] = "Start your reply by telling them to shut it off now, at the fixture's valve or the main valve."
         if varies_a_lot(a.job):
             result["also_tell_them"] = "This job varies a lot, so the pro confirms the price on site."
         return result
