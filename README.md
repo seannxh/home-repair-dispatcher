@@ -24,15 +24,13 @@ cd web && npm install && npm run build && cd ..
 
 Then open http://127.0.0.1:8000. With no key it runs in practice mode, which gives a few canned answers at no cost.
 
-To talk to the real AI, which costs money, stop the server with Ctrl+C and run these in the same terminal:
+To talk to the real AI, which costs money, run this one line, then paste your key when it asks:
 
 ```
-read -s ANTHROPIC_API_KEY               # paste your key and press Enter, nothing shows
-export ANTHROPIC_API_KEY
-.venv/bin/python -m uvicorn app.api:from_env --factory
+read -rsp "Paste your Claude key, then press Enter: " K; ANTHROPIC_API_KEY="$K" .venv/bin/python -m uvicorn app.api:from_env --factory --port 8001
 ```
 
-The terminal then says "Real AI". Reload the page, and the practice mode box is gone. To go back to practice mode, run `unset ANTHROPIC_API_KEY` and start the server again. A key saved as a GitHub secret only works on GitHub, not on your computer. `DISPATCHER_MODEL` picks the model, and Haiku is the default.
+Nothing shows while you paste. The terminal then says "Real AI". Open http://127.0.0.1:8001, and the practice mode box is gone. A key saved as a GitHub secret only works on GitHub, not on your computer. `DISPATCHER_MODEL` picks the model, and Haiku is the default.
 
 While working on the page, run `npm run dev` in `web/` next to the server.
 
