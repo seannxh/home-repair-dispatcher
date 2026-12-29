@@ -1,0 +1,55 @@
+name: Practice eval
+
+# Costs money, so it only ever starts by hand: Actions > Practice eval > Run workflow.
+# It never runs on a push or a pull request.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Which Claude model runs the agent
+        type: choice
+        options: [claude-haiku-5-5, claude-sonnet-5-6]
+        default: claude-haiku-5-5
+      max_cases:
+        description: Most cases to run (the practice set has 76)
+        type: choice
+        options: ["11", "30", "76"]
+        default: "76"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: practice-eval  # one paid run at a time
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - name: Check the scorer first (free)
+        run: python -m pytest -q
+      - name: Run the practice set
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: ${{ inputs.model }}
+          MAX_CASES: ${{ inputs.max_cases }}
+        # No new case starts after 2 million tokens. A full run should use about 1.2 million.
+        run: python -m evals.run --agent claude --split dev --model "$MODEL" --max-cases "$MAX_CASES" --max-tokens 2000000
+      - name: Show the score sheet on this page
+        if: always()
+        run: cat evals/runs/*/report.md >> "$GITHUB_STEP_SUMMARY" || echo "No score sheet was made." >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the scores and full answers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: practice-eval-scores
+          path: evals/runs/
+          if-no-files-found: ignore
