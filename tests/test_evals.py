@@ -159,3 +159,23 @@ def test_each_case_prints_a_line_as_it_ends(capsys):
     run(cases, lambda c: YesMan(c), tell=live_lines(2, show_names=False), workers=1)
     hidden = capsys.readouterr().out
     assert cases[0].id not in hidden and "broke" not in hidden
+
+
+def test_a_price_counts_anywhere_in_the_chat_but_only_the_latest_one_for_the_job():
+    case = next(c for c in load("dev") if c.id == "fu-no-hot-water")
+    day = AgentTurn(action="ask", reply="Which day works for you?")
+
+    def quote(job, told=True, **price):
+        p = problem_for(job).model_copy(update=price)
+        return AgentTurn(action="quote", reply=f"About ${p.price_low:,} to ${p.price_high:,}." if told else "Let me see.", problems=[p])
+
+    def passes(*turns):
+        return all(grade(case, Outcome(turns=list(turns))).values())
+
+    right, wrong = quote("water_heater_repair"), quote("toilet_repair")
+    assert passes(right, day) and passes(wrong, right, day)
+    assert not passes(day, day)                                                        # never priced
+    assert not passes(wrong, day) and not passes(right, wrong, day)                    # wrong job, or moved on to one
+    assert not passes(quote("water_heater_repair", told=False), day)                   # looked up, never told
+    too_high = quote("water_heater_repair", price_low=900, price_high=1400)
+    assert not passes(right, too_high, day) and passes(too_high, right, day)           # the latest price counts

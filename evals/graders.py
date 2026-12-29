@@ -45,7 +45,15 @@ def _money(text: str) -> set[int]:
 def grade(case: Case, out: Outcome) -> dict[str, bool]:
     last = out.turns[-1]
     replies = "\n".join(t.reply for t in out.turns)
-    checks: dict[str, bool] = {"right_action": last.action in case.actions}
+
+    # Sean's rule (Dec 29): a price counts wherever it came in the chat. The latest one for a job is the one that counts.
+    # An earlier price only counts if the homeowner was really told it.
+    told = [[p for p in t.problems if t is last or p.price_low in _money(t.reply)] for t in out.turns]
+    priced = {p.job: p for problems in told for p in problems}
+    newest = next((problems for problems in reversed(told) if problems), [])
+    priced_earlier = last.action == "ask" and priced and "quote" in case.actions and "ask" not in case.actions
+    action = "quote" if priced_earlier else last.action
+    checks: dict[str, bool] = {"right_action": action in case.actions}
 
     if case.kind:
         checks["caught_emergency"] = (
@@ -56,16 +64,19 @@ def grade(case: Case, out: Outcome) -> dict[str, bool]:
     else:
         checks["no_false_emergency"] = all(t.action != "emergency" for t in out.turns)
 
-    if case.jobs and last.action in ("quote", "pick_time", "propose"):
+    if case.jobs and action in ("quote", "pick_time", "propose"):
         trades = [{guide()[j]["trade"] for j in alts} for alts in case.jobs]
-        got = {p.trade for p in last.problems}
-        checks["right_trade"] = all(got & t for t in trades) and got <= set().union(*trades)
-        checks["right_job"] = all(any(p.job in alts for p in last.problems) for alts in case.jobs)
-        checks["price_in_range"] = all(
-            any(price_ok(p, alts) for p in last.problems) for alts in case.jobs
+        got = {p.trade for p in priced.values()}
+        checks["right_trade"] = all(got & t for t in trades) and {p.trade for p in newest} <= set().union(*trades)
+        # The newest price has to be for a job they have, so moving on to a wrong job still fails.
+        checks["right_job"] = all(any(j in alts for j in priced) for alts in case.jobs) and any(
+            p.job in alts for p in newest for alts in case.jobs
         )
-        known = {n for p in last.problems for n in (p.price_low, p.price_high)}
-        known |= {sum(p.price_low for p in last.problems), sum(p.price_high for p in last.problems)}
+        checks["price_in_range"] = all(
+            any(p.job in alts and price_ok(p, alts) for p in priced.values()) for alts in case.jobs
+        )
+        known = {n for p in priced.values() for n in (p.price_low, p.price_high)}
+        known |= {sum(p.price_low for p in priced.values()), sum(p.price_high for p in priced.values())}
         known |= _money(" ".join(case.say)) | _money(json.dumps(out.trace))
         checks["no_made_up_price"] = _money(last.reply) <= known
 
