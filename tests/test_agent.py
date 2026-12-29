@@ -177,6 +177,7 @@ def test_three_free_plumbers_go_on_cards_and_nothing_is_held(store):
     d = chat(store, *booking_steps("toilet_repair", pro="any")[:3], [text("Which plumber?")])
     turn = d.say("Toilet runs, Thursday at 10 AM")
     assert turn.action == "pick_time" and d.outcome([turn]).proposals == [] and d.trace[-1]["failed"]
+    assert "Several plumbers" in d.trace[-1]["result"]["error"]
     assert [p["name"] for p in d.box.offered] == ["Bayou Test Plumbing", "Sample Pipe Co", "Example Drain Pros"]
 
 

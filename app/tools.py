@@ -162,7 +162,7 @@ class ToolBox:
 
     def _propose_visit(self, a: ProposeVisit) -> dict:
         if a.slot_id not in self.can_hold:
-            raise NotAllowed("The homeowner hasn't picked a day and time yet. Show open times and ask.")
+            raise NotAllowed(WHICH if self.asked_which else "The homeowner hasn't picked a day and time yet. Show open times and ask.")
         _, starts, pro = self.seen[a.slot_id]
         free = [{**p, "open": [{"slot_id": slot, "starts": starts}]} for slot, (job, when, p) in self.seen.items()
                 if job == a.job and when == starts]
