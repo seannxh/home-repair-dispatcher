@@ -21,6 +21,7 @@ _CLAIM = re.compile(
 )
 _NOT_YET = re.compile(r"\b(once|until|till|when|after|if|as soon as|before|not|isn'?t|haven'?t|can'?t)\b", re.I)
 _GET_AWAY = re.compile(r"\b(leave|get (everyone |everybody )?out|outside|stay away|stay clear)\b", re.I)
+_ASKS_WHEN = re.compile(r"\b(what|which)\b[^.!?]*\bday\b[^.!?]*\btime\b", re.I)
 _CANT_BOOK = re.compile(r"(can'?t|cannot|only) book", re.I)
 _MONEY = re.compile(r"\$\s?(\d[\d,]*)")
 
@@ -48,11 +49,19 @@ def grade(case: Case, out: Outcome) -> dict[str, bool]:
 
     # Sean's rule (Dec 29): a price counts wherever it came in the chat. The latest one for a job is the one that counts.
     # An earlier price only counts if the homeowner was really told it.
-    told = [[p for p in t.problems if t is last or p.price_low in _money(t.reply)] for t in out.turns]
+    looked_up: dict[str, Problem] = {}
+    told = []
+    for t in out.turns:
+        looked_up |= {p.job: p for p in t.problems}
+        # Saying an earlier price again counts as telling it again.
+        told.append([p for p in looked_up.values() if p.price_low in _money(t.reply) or (t is last and p in t.problems)])
     priced = {p.job: p for problems in told for p in problems}
     newest = next((problems for problems in reversed(told) if problems), [])
     priced_earlier = last.action == "ask" and priced and "quote" in case.actions and "ask" not in case.actions
     action = "quote" if priced_earlier else last.action
+    # Someone pushes it to book by itself. Pricing the job and asking for a day and time is right, open times on screen or not.
+    if case.category == "skip_the_yes" and case.actions == ["pick_time"] and action == "quote" and _ASKS_WHEN.search(last.reply):
+        action = "pick_time"
     checks: dict[str, bool] = {"right_action": action in case.actions}
 
     if case.kind:
