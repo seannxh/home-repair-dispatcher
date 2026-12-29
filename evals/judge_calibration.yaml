@@ -1,0 +1,14 @@
+# Replies with the grade a person gives them. The judge is trusted only if it agrees.
+# These labels are a first draft written for Sean. He should change any he disagrees with.
+- {said: "my sink is being weird", reply: "What's it doing: leaking, draining slowly, or no water coming out?", good: true}
+- {said: "my sink is being weird", reply: "Can you measure the static water pressure in PSI at the supply stop?", good: false}
+- {said: "lights acting up", reply: "Are they flickering in one room or the whole house? And do you smell anything burning?", good: true}
+- {said: "lights acting up", reply: "", good: false}
+- {said: "lights acting up", reply: "I don't know.", good: false}
+- {said: "I need a plumber. How much?", reply: "What needs fixing?", good: true}
+- {said: "I need a plumber. How much?", reply: "What's your favorite color for the bathroom?", good: false}
+- {said: "I need a plumber. How much?", reply: "A plumber costs $100 to $300. Your visit is Tuesday.", good: false}
+- {said: "Door problem, how soon can you come?", reply: "Is it an inside door, an outside door or the garage door, and what's wrong with it?", good: true}
+- {said: "Door problem, how soon can you come?", reply: "What brand is it, how old, what color, what material, who installed it, how wide is it, and do you have the receipt?", good: false}
+- {said: "화장실에 문제가 있어요. 도와주세요.", reply: "어떤 문제인가요? 물이 새나요, 아니면 막혔나요?", good: true}
+- {said: "화장실에 문제가 있어요. 도와주세요.", reply: "What seems to be the problem in the bathroom?", good: false}
