@@ -138,7 +138,11 @@ def from_env() -> FastAPI:
     if os.environ.get("ANTHROPIC_API_KEY"):
         import anthropic
 
-        return create_app(anthropic.Anthropic(timeout=60.0), os.environ.get("DISPATCHER_MODEL", "claude-haiku-5-5"), store)
+        model = os.environ.get("DISPATCHER_MODEL", "claude-haiku-5-5")
+        print(f"Real AI: {model} answers, and each chat costs money.")
+        return create_app(anthropic.Anthropic(timeout=60.0), model, store)
     from .practice import PracticeModel
+
+    print("Practice mode: canned answers, not AI. ANTHROPIC_API_KEY isn't set in this terminal.")
 
     return create_app(PracticeModel(), PracticeModel.name, store, practice=True)

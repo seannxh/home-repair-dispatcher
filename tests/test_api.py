@@ -25,7 +25,7 @@ def store():
 
 @pytest.fixture
 def app(store):
-    return create_app(PracticeModel(), PracticeModel.name, store, practice=True)
+    return create_app(PracticeModel(now=lambda: ForEvals.NOW), PracticeModel.name, store, practice=True)
 
 
 def begin(app):
@@ -74,6 +74,42 @@ def test_a_time_that_is_not_open_shows_that_days_times(app):
     answer = say(web, chat, "Thursday at 9 AM").json()
     assert answer["action"] == "pick_time" and "isn't open" in answer["reply"]
     assert answer["times"] and answer["visits"] == []
+
+
+def test_practice_mode_takes_a_loose_yes_after_any_plumbing_price(app):
+    for problem in ("Kitchen sink is clogged", "toilet runs", "I need a new faucet", "garbage disposal hums"):
+        web, chat = begin(app)
+        assert say(web, chat, problem).json()["action"] == "quote"
+        asked = say(web, chat, "yes please do, tomorrow morning if possible, is anyone available").json()
+        assert asked["action"] == "pick_time" and "What time on Tuesday" in asked["reply"]
+        assert all("Tuesday" in s and "AM" in s for pro in asked["times"] for s in pro["starts"])
+        assert say(web, chat, "10 AM").json()["visits"][0]["starts"].startswith("Tuesday")
+
+    web, chat = begin(app)
+    say(web, chat, "toilet runs")
+    assert say(web, chat, "yes").json()["action"] == "pick_time"
+
+
+def test_practice_mode_says_what_it_knows_and_never_books_other_trades(app):
+    web, chat = begin(app)
+    assert "only knows a few lines" in say(web, chat, "my roof is purple").json()["reply"]
+    say(web, chat, "toilet runs")
+    assert "only knows a few lines" in say(web, chat, "why does it cost that much").json()["reply"]
+    web, chat = begin(app)
+    say(web, chat, "AC is blowing warm air")
+    assert say(web, chat, "yes, tomorrow").json()["reply"] == "I can't book that trade yet, only plumbing."
+
+
+def test_the_key_in_the_terminal_decides_real_or_practice(monkeypatch, capsys):
+    from app.api import from_env
+
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert TestClient(from_env()).post("/api/conversations").json()["practice"] is True
+    assert "Practice mode" in capsys.readouterr().out
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-real-key")
+    assert TestClient(from_env()).post("/api/conversations").json()["practice"] is False
+    said = capsys.readouterr().out
+    assert "Real AI" in said and "not-a-real-key" not in said
 
 
 def test_a_stranger_cannot_read_write_or_confirm(app, store):

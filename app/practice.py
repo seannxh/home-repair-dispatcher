@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timedelta
 from types import SimpleNamespace as Block
 
 from .tools import HOURS
@@ -12,13 +13,19 @@ DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sun
 JOBS = {"toilet": "toilet_repair", "drain": "drain_clog", "clog": "drain_clog", "faucet": "faucet_replace",
         "disposal": "garbage_disposal_repair", "ac ": "ac_repair", "dryer": "dryer_repair", "outlet": "outlet_replace"}
 WANTS_VISIT = ("book", "visit", "come", "send", "schedule")
+SAYS_YES = re.compile(r"\b(yes|yeah|yep|yup|sure|ok|okay|please|available|availability|anyone|someone|soonest|asap|when|"
+                      r"go ahead|tonight|morning|afternoon|evening|times?)\b")
+ONLY_KNOWS = ("Practice mode only knows a few lines, and that isn't one of them. Try a toilet, clogged drain, faucet, "
+              "garbage disposal, AC, dryer or outlet. After a plumbing price, say \"book it\" or a day and time like "
+              "\"Thursday at 10 AM\". You can also try \"I smell gas\".")
 
 
 class PracticeModel:
     name = "practice"
 
-    def __init__(self):
+    def __init__(self, now=datetime.now):
         self.messages = self
+        self.now = now
 
     def create(self, messages: list[dict], **_) -> Block:
         content = self._next(messages)
@@ -34,11 +41,14 @@ class PracticeModel:
         results = [json.loads(r["content"]) for m in messages[start + 1:] if m["role"] == "user" for r in m["content"]]
         now = typed[-1]
         job = next((code for text in reversed(typed) for word, code in JOBS.items() if word in text), None)
-        day, time = _day(now), _time(now)
+        day, time = self._day(now), _time(now)
+        part = next((p for p in ("morning", "afternoon", "evening") if p in now), None)
+        priced = next((r for r in reversed(everything) if "rough_price" in r), None)
+        new_job = any(word in now for word in JOBS)
         wants = day or time or any(w in now for w in WANTS_VISIT)
-        if time and not day:  # "10 am" answers "what time on Thursday?"
-            day = next((d for d in map(_day, reversed(typed)) if d), None)
-        find = _call("find_pros", job=job, day=day or "any", time=(time if day else None) or "any")
+        if (time or part) and not day:  # "10 am" answers "what time on Thursday?"
+            day = next((d for d in map(self._day, reversed(typed)) if d), None)
+        find = _call("find_pros", job=job, day=day or "any", time=(time if day else None) or part or "any")
 
         if not results:
             if "gas" in now or "rotten egg" in now:
@@ -46,13 +56,17 @@ class PracticeModel:
             if "spark" in now or "burning" in now:
                 return [_call("flag_emergency", kind="electrical")]
             if not job:
-                return [_say("What needs fixing, and what do you see it doing?")]
+                return [_say(ONLY_KNOWS)]
+            if priced and not priced["can_book"] and not new_job:
+                return [_say("I can't book that trade yet, only plumbing.")]
             if wants and len(typed) > 1:
                 return [find]
             if any(m["role"] == "system" for m in messages):
                 return [_say("Your visit is booked.")]
-            if any("proposal_id" in r for r in everything) and not any(word in now for word in JOBS):
+            if any("proposal_id" in r for r in everything) and not new_job:
                 return [_say("Your visit is held but not booked. Tap Confirm visit to book it.")]
+            if priced and not new_job:
+                return [find] if SAYS_YES.search(now) else [_say(ONLY_KNOWS)]
             return [_call("get_price_range", job=job)]
         last = results[-1]
         if "rough_price" in last:
@@ -77,9 +91,11 @@ class PracticeModel:
             return [_say(f"What time on {day.title()} works for you?" if day else "Which day and time work for you?")]
         return [_say("I couldn't set that up. What day and time work for you?")]
 
-
-def _day(text: str) -> str | None:
-    return next((d for d in DAYS if d in text), None)
+    def _day(self, text: str) -> str | None:
+        for word, ahead in (("today", 0), ("tonight", 0), ("tomorrow", 1)):
+            if word in text:
+                return f"{self.now() + timedelta(days=ahead):%A}".lower()
+        return next((d for d in DAYS if d in text), None)
 
 
 def _time(text: str) -> str | None:
