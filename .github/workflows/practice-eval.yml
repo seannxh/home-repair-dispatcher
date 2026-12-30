@@ -15,6 +15,11 @@ on:
         type: choice
         options: ["11", "30", "79"]
         default: "79"
+      split:
+        description: "Which cases: dev is practice, holdout is the final test (25 cases, meant to run once)"
+        type: choice
+        options: [dev, holdout]
+        default: dev
 
 permissions:
   contents: read
@@ -41,14 +46,20 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MODEL: ${{ inputs.model }}
           MAX_CASES: ${{ inputs.max_cases }}
+          SPLIT: ${{ inputs.split }}
         # No new case starts after 2 million tokens. A full run should use about 1.2 million.
-        run: python -m evals.run --agent claude --split dev --model "$MODEL" --max-cases "$MAX_CASES" --max-tokens 2000000
+        run: python -m evals.run --agent claude --split "$SPLIT" --model "$MODEL" --max-cases "$MAX_CASES" --max-tokens 2000000
       - name: Show the score sheet on this page
         if: always()
         run: cat evals/runs/*/report.md >> "$GITHUB_STEP_SUMMARY" || echo "No score sheet was made." >> "$GITHUB_STEP_SUMMARY"
       - name: Print every answer in the log  # made-up homeowners only, so nothing private
-        if: always()
+        if: always() && inputs.split == 'dev'
         run: cat evals/runs/*/results.jsonl || echo "No answers were saved."
+      - name: Print the final test's marks, with the answers it missed and no others
+        if: always() && inputs.split == 'holdout'
+        run: |
+          cat evals/runs/*/errors.jsonl || true
+          jq -c 'if .passed then del(.outcome) else . end' evals/runs/*/results.jsonl || echo "No answers were saved."
       - name: Keep the scores and full answers
         if: always()
         uses: actions/upload-artifact@v7
