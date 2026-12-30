@@ -188,7 +188,7 @@ class ToolBox:
         self.asked_which = self.which_was_asked and bool(self.offered)
 
     def _ask_which(self, pros: list[dict]) -> None:
-        """Sean's rule (Dec 29): when several plumbers are free, the homeowner picks. The cards go on screen by code."""
+        """Product rule (Dec 29): when several plumbers are free, the homeowner picks. The cards go on screen by code."""
         self.offered, self.asked_which = pros, True
 
     def _named(self, name: str) -> bool:

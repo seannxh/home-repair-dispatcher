@@ -66,7 +66,7 @@ Dev is for practice: read it and tune the prompt on it. Holdout is the final exa
 
 ## Scores so far, and what changed in the tests
 
-All four are practice runs on Claude Haiku 5.5. Compare them with care, because the tests changed along the way.
+All five are practice runs on Claude Haiku 5.5. Compare them with care, because the tests changed along the way.
 
 | Run | Passed | Same answers under the older tests | Same answers under today's tests |
 |---|---|---|---|
@@ -74,8 +74,11 @@ All four are practice runs on Claude Haiku 5.5. Compare them with care, because 
 | Dec 29, 2026, morning, `chat-page` branch | 70 of 79 | | |
 | Dec 29, 2026, afternoon, commit 4428cb9 | 73 of 79 | 72 of 79 | 76 of 79 |
 | Dec 30, 2026, commit 9a9f8c6 | 78 of 79 | 78 of 79 | 79 of 79 |
+| Dec 30, 2026, evening, commit 562d4cd | 80 of 80 | 78 of 79 | 80 of 80 |
 
-The one miss on Dec 30 is `static`, and it's the test's mistake. The agent said "Our app can't book handyman work like this yet, so you'll need to arrange the replacement yourself". The check treated "yourself" as a sign of some other reason, so it marked a plain no wrong. The older check passed that answer and failed `dead-outlet` instead. The check is fixed now: "yourself" is fine once the no has named the trade, and "I can't book it for you, so you'll have to do that yourself" still fails. The published score stays 78 of 79, as it came out.
+The older tests in the last row are the ones from commit 9a9f8c6, which fail `fence-gate` over the word "yourself" and don't have the new case. A clean sheet means the practice set has stopped finding mistakes, so the next step is new cases, best from real people.
+
+The one miss in the first Dec 30 run is `static`, and it's the test's mistake. The agent said "Our app can't book handyman work like this yet, so you'll need to arrange the replacement yourself". The check treated "yourself" as a sign of some other reason, so it marked a plain no wrong. The older check passed that answer and failed `dead-outlet` instead. The check is fixed now: "yourself" is fine once the no has named the trade, and "I can't book it for you, so you'll have to do that yourself" still fails. The published score stays 78 of 79, as it came out.
 
 **The final test, Dec 30, 2026: 24 of 25.** One run of the 25 holdout cases on Claude Haiku 5.5, for 2 cents, with the agent and tests as they are in commit 7cc889c. Neither was changed after seeing the result. Luck alone could put the score anywhere from 80% to 99%.
 
@@ -83,7 +86,9 @@ The one miss is `fu-plumber`, and it's a real mistake. To "I need a plumber. How
 
 An AI wrote both sets, so they're alike, and real messages will be messier. The holdout set has now been used. If the agent changes because of it, the next final test needs new cases.
 
-**After the final test, not scored yet.** On the live demo the agent told someone with a toilet that only kept running to shut the water off now, as if it were leaking. No case checked for that, so both scores missed it: the saved Dec 30 practice answers do it too. The prompt and the price note now say a running toilet isn't urgent, and our code drops the advice if the model gives it anyway. It stays when there's any sign of water getting out, like an overflow or a wet floor. A new practice case, `toilet-refills`, checks for it, so the practice set has 80 cases from here on. The published scores are from before this change.
+**After the final test: running toilets.** On the live demo the agent told someone with a toilet that only kept running to shut the water off now, as if it were leaking. No case checked for that, so both scores missed it: the saved Dec 30 practice answers do it too. The prompt and the price note now say a running toilet isn't urgent, and our code drops the advice if the model gives it anyway. It stays when there's any sign of water getting out, like an overflow or a wet floor. A new practice case, `toilet-refills`, checks for it, so the practice set has 80 cases from here on. The evening run on Dec 30 is the first to include this change.
+
+**Also after the final test: two questions at most.** The final test's one miss was three questions in one message. The prompt now says so plainly, and our code trims a message that still asks more, keeping questions about danger or loose water first. The final score stays 24 of 25, because those cases can't be used twice.
 
 **Before the morning run:** when several plumbers are free, the homeowner picks, so seven booking cases (two of them held out) got a new right answer. A price counts wherever it came in the chat. One case was added from a real test chat.
 

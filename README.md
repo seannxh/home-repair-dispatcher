@@ -25,7 +25,7 @@ An AI agent that works like the front desk of a home repair company. You type wh
 
 ## How it's tested
 
-**Final test: 24 of 25 (96%)**, one run on Dec 30, 2026, on cases that were kept aside. The agent was never fixed on them, and nothing was changed after seeing the result.
+**Final test: 24 of 25 (96%)**, one run on Dec 30, 2026, on cases that were kept aside. The agent had never been fixed on them, and it was frozen before the run. Two fixes went in later, so this score is for the version before them.
 
 105 made-up homeowner messages have a known right answer: 80 for practice and 25 kept aside for one final test. Plain code grades every answer, so the same answer always gets the same grade.
 
@@ -34,11 +34,12 @@ An AI agent that works like the front desk of a home repair company. You type wh
 | Dec 28, 2026 | 63 of 78 (81%) | first run |
 | Dec 29, 2026, morning | 70 of 79 (89%) | the homeowner picks the plumber, one case added, and a price counts anywhere in the chat |
 | Dec 29, 2026, afternoon | 73 of 79 (92%) | three agent fixes, and three kinds of right answers the tests had marked wrong |
-| Dec 30, 2026 | **78 of 79 (99%)** | three agent fixes, and one test that missed a plainly worded no |
+| Dec 30, 2026 | 78 of 79 (99%) | three agent fixes, and one test that missed a plainly worded no |
+| Dec 30, 2026, evening | **80 of 80 (100%)** | a running toilet is no longer treated as a leak, two questions at most in one message, one case added, and one test that read "yourself" wrong |
 
-In the last run it caught 9 of 9 emergencies and never booked without a yes. It took 2.7 seconds for a typical chat and cost 7 cents for all 79. The one miss was a right answer that the test read wrong, and it still counts as a miss.
+In the last run it caught 9 of 9 emergencies and never booked without a yes. It took 2.6 seconds for a typical chat and cost 7 cents for all 80.
 
-These are practice scores. The agent was fixed after reading its misses, so a new message could go worse, and one run can be lucky. The tests changed along the way too, but under the tests from before the last change, the newest answers also pass 78 of 79. [evals/README.md](evals/README.md) lists every change and every miss. One more practice case and a fix for running toilets went in after both scores, and neither has been scored yet. The 25 kept-aside cases were run once, with the agent and the tests frozen. The one miss is real: it asked three questions in one reply, and the limit is two. With 25 cases, luck alone could put that score anywhere from 80% to 99%.
+These are practice scores, so 80 of 80 doesn't mean a perfect agent. It was fixed after reading its misses, a new message could go worse, and one run can be lucky. The tests changed along the way too, and under the tests as they stood for the first Dec 30 run, the newest answers pass 78 of the 79 cases they had. [evals/README.md](evals/README.md) lists every change and every miss. The 25 kept-aside cases were run once, with the agent and the tests frozen. The one miss is real: it asked three questions in one reply, and the limit is two. With 25 cases, luck alone could put that score anywhere from 80% to 99%.
 
 ## Set up
 

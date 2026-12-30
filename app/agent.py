@@ -50,6 +50,7 @@ _WATER_LOOSE = re.compile(r"\bwater('s| is)?\b[^.!?\n]*\b(spreading|pouring|gush
 _SHUT_OFF = re.compile(r"\b(shut|shutting|turn|turned|turning|close)\b[^.!?\n]*\b(off|valve|main)\b", re.I)
 _ALREADY_OFF = re.compile(r"\b(i|we|already)\b(?![^.!?\n]*(can'?t|won'?t|couldn'?t))[^.!?\n]*\b(shut|turned)\b[^.!?\n]*\boff\b", re.I)
 # A toilet that only keeps running isn't a leak. Any sign that water is getting out, or might, means the shut-off advice stays.
+MOST_QUESTIONS = 2  # in one message
 _KEEPS_RUNNING = re.compile(r"\b(runs?|running|ran|refill\w*|trickl\w*|hiss\w*|shut(s|ting)? off|stop(s|ping)?)\b", re.I)
 _GETS_OUT = re.compile(
     r"leak|drip|overflow|spill|flood|spray|gush|pour|burst|crack|puddle|soak|spread|clog|plug|\b(wet|damp|floor|tiles?|carpet|ceiling|walls?|stain\w*"
@@ -77,6 +78,26 @@ def without_shut_off(reply: str) -> str:
 
     kept = "".join(s for s in re.findall(r".+?(?:[.!?](?=\s)|$)\s*", reply, re.S) if not needless(s)).strip()
     return kept or reply
+
+
+_EXAMPLES = re.compile(r"^(for example|for instance|such as|like),?\s+(?=\w)", re.I)
+_DANGER = re.compile(r"\b(water|leak\w*|smoke|smell\w*|spark\w*|burning|gas|flood\w*)\b[^?]*\b(now|right now|anywhere|spreading)\b|\b(smoke|sparks?|burning smell|gas smell)\b", re.I)
+
+
+def at_most_two_questions(reply: str) -> str:
+    """Product rule: two questions at most in one message. An open question goes when the next one spells out its choices,
+    and after that the ones about danger or loose water stay first."""
+    parts = re.findall(r".+?(?:[.!?](?=\s)|$)\s*", reply, re.S)
+    asks = [i for i, p in enumerate(parts) if p.rstrip().endswith("?")]
+    for a, b in zip(asks, asks[1:]):
+        if len(asks) > MOST_QUESTIONS and b == a + 1 and _EXAMPLES.search(parts[b]):
+            choices = _EXAMPLES.sub("", parts[b])
+            parts[a], parts[b] = "", choices[0].upper() + choices[1:]
+            asks = [i for i in asks if i != a]
+    if len(asks) > MOST_QUESTIONS:
+        keep = sorted(asks, key=lambda i: not _DANGER.search(parts[i]))[:MOST_QUESTIONS]
+        parts = [p for i, p in enumerate(parts) if i not in asks or i in keep]
+    return "".join(parts).strip()
 
 
 def wants_visit(text: str) -> bool:
@@ -186,7 +207,7 @@ class Dispatcher:
             return AgentTurn(action="propose", reply=reply, problems=list(self.box.priced.values()))
         # A plain no that asks nothing is a no, even when the model didn't file it with a tool.
         said_no = not self.box.used and not self.box.priced and "?" not in reply and _SAYS_NO.search(reply.replace("\u2019", "'"))
-        return AgentTurn(action="decline" if said_no else "ask", reply=reply)
+        return AgentTurn(action="decline" if said_no else "ask", reply=at_most_two_questions(reply))
 
     def _ask_when(self, job: str, reply: str) -> str:
         """They asked for a visit and the model only gave a price. Put open times on screen and ask for a day and time."""

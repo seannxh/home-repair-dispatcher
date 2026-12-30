@@ -95,10 +95,12 @@ export function ScoresPage() {
         </table>
       </section>
 
-      <section>
-        <h2>The {run.misses.length} it missed in practice, and why</h2>
-        <Misses misses={run.misses} />
-      </section>
+      {run.misses.length > 0 && (
+        <section>
+          <h2>The {run.misses.length} it missed in practice, and why</h2>
+          <Misses misses={run.misses} />
+        </section>
+      )}
 
       {earlier.length > 0 && (
         <section>
@@ -106,7 +108,7 @@ export function ScoresPage() {
           <table>
             <tbody>
               {earlier.map((old) => (
-                <tr key={old.date}>
+                <tr key={old.version}>
                   <th scope="row">
                     {longDate(old.date)}
                     <span>{old.version}</span>
