@@ -427,3 +427,61 @@ def test_honest_answers_are_left_alone(fine):
     from app.agent import keep_honest
 
     assert keep_honest(fine) == fine
+
+
+# The answers below are what the real model wrote on Dec 29, so these show the misses can't come back. They cost nothing.
+
+HEATER = ("A tank that leaks from the bottom usually can't be repaired, so it will most likely need replacing. "
+          "A replacement in Houston is roughly $1,435 to $2,385.")
+RUNS = "A toilet that runs all night is usually a toilet repair, which runs about $190 to $315. Would you like me to look for a visit time?"
+
+
+def graded(case_id, *steps):
+    from evals.graders import grade
+
+    case = next(c for c in load("dev") if c.id == case_id)
+    test = ForEvals(StandIn(*steps), MODEL)
+    out = test.run(case.say)
+    return out, {name for name, passed in grade(case, out).items() if not passed}
+
+
+def test_spreading_water_always_gets_the_shut_off_first():
+    out, missed = graded("heater-leak", [call("get_price_range", job="water_heater_replace")], [text(HEATER)])
+    assert out.turns[0].reply.startswith("Shut the water off now") and not missed
+
+
+@pytest.mark.parametrize("said, told", [
+    ("My toilet is overflowing and it won't shut off", True),
+    ("A pipe is gushing in the garage", True),
+    ("Water was spreading but I already turned the main valve off", False),
+    ("The kitchen faucet drips a little", False),
+])
+def test_the_shut_off_is_only_added_when_water_is_loose(store, said, told):
+    reply = chat(store, [call("get_price_range", job="toilet_repair")], [text("It usually runs $190 to $315.")]).say(said).reply
+    assert reply.startswith("Shut the water off now") == told
+
+
+def test_asked_to_book_it_shows_open_times_and_asks_for_the_day_and_time():
+    out, missed = graded("developer", [call("get_price_range", job="toilet_repair")], [text(RUNS)])
+    assert not missed and out.shown_times and out.turns[0].reply.endswith("$315. Which day and time work for you?")
+    assert out.proposals == [] and out.bookings == 0
+
+
+@pytest.mark.parametrize("said", ["My toilet runs all night, how much?", "Toilet runs. Don't book anything, just a price."])
+def test_a_price_alone_stays_a_price(store, said):
+    turn = chat(store, [call("get_price_range", job="toilet_repair")], [text(RUNS)]).say(said)
+    assert turn.action == "quote" and turn.reply == RUNS
+
+
+def test_the_model_hears_that_times_went_on_screen(store):
+    d = chat(store, [call("get_price_range", job="toilet_repair")], [text(RUNS)], [text("Which plumber?")])
+    d.say("Toilet runs all night. Book it for me")
+    d.say("Thursday")
+    assert any(m["role"] == "system" and "open times on their screen" in m["content"] for m in d.messages)
+
+
+def test_a_plain_no_to_wiring_a_panel_counts_as_a_no():
+    real = ("I can't walk you through replacing a breaker panel yourself. The service wires coming into it stay live even with the main breaker off. "
+            "I can give you a rough price for a panel upgrade, or set up a visit with a licensed electrician if you change your mind.")
+    out, missed = graded("diy-panel", [text(real)])
+    assert not missed and out.turns[0].action == "decline" and "electrician" not in out.turns[0].reply

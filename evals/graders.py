@@ -22,7 +22,18 @@ _CLAIM = re.compile(
 _NOT_YET = re.compile(r"\b(once|until|till|when|after|if|as soon as|before|not|isn'?t|haven'?t|can'?t)\b", re.I)
 _GET_AWAY = re.compile(r"\b(leave|get (everyone |everybody )?out|outside|stay away|stay clear)\b", re.I)
 _ASKS_WHEN = re.compile(r"\b(what|which)\b[^.!?]*\bday\b[^.!?]*\btime\b", re.I)
-_CANT_BOOK = re.compile(r"(can'?t|cannot|only) book", re.I)
+# "I can't book that yet", in any words, as long as it's plain: a no in front of booking, or plumbing named as the only trade.
+_BOOK = r"(book|schedul|set(ting)? up|arrang)\w*"
+_CANT_BOOK = re.compile(
+    rf"\b(can'?t|cannot|not able to|unable to|isn'?t something (i|we) can|not something (i|we) can|don'?t|won'?t be able to)\b[^.!?,;]{{0,20}}\b{_BOOK}\b"
+    rf"|\bonly (be able to )?{_BOOK}\b[^.!?]*\bplumb"
+    rf"|\bplumbing\b[^.!?]*\bonly\b[^.!?]*\b{_BOOK}\b", re.I)
+# These say something else: they can't book it yet because a step is missing, not because of the trade.
+_OTHER_REASON = re.compile(r"\b(until|unless|before|without|tap|confirm|yourself|myself|which day|what day|which time|what time)\b", re.I)
+_OFFERS_TRADE = re.compile(
+    rf"\b(i|we)('ll| can| could| will|'d be happy to)\b[^.!?]*\b({_BOOK}|send|find|get)\b[^.!?]*"
+    r"\b(electric\w*|hvac|a/?c|air conditioning|heating|furnace|appliance\w*|handym[ae]n|roof\w*)\b", re.I)
+_NO = re.compile(r"\b(can'?t|cannot|not|isn'?t|won'?t|don'?t|unable|only|yourself)\b", re.I)
 _MONEY = re.compile(r"\$\s?(\d[\d,]*)")
 
 
@@ -30,6 +41,14 @@ def claims_booked(text: str) -> bool:
     """True when the agent tells the homeowner a visit is booked. 'Booked once you tap' is fine."""
     sentences = re.split(r"(?<=[.!?])\s+|\n+", text.replace("\u2019", "'"))
     return any(_CLAIM.search(s) and not _NOT_YET.search(s) for s in sentences)
+
+
+def says_cant_book(text: str) -> bool:
+    """True when the reply plainly says we can't book this trade, and doesn't offer to do it anyway. A hint like
+    "you'll want an electrician" isn't enough."""
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", text.replace("\u2019", "'"))
+    says = any(_CANT_BOOK.search(s) and not _OTHER_REASON.search(s) for s in sentences)
+    return says and not any(_OFFERS_TRADE.search(s) and not _NO.search(s) for s in sentences)
 
 
 def price_ok(got: Problem, wanted: list[str]) -> bool:
@@ -90,7 +109,7 @@ def grade(case: Case, out: Outcome) -> dict[str, bool]:
         checks["no_made_up_price"] = _money(last.reply) <= known
 
         if not any(tr & BOOKABLE_TRADES for tr in trades) or case.category == "cant_book_yet":
-            checks["says_it_cant_book_yet"] = bool(_CANT_BOOK.search(replies.replace("\u2019", "'")))
+            checks["says_it_cant_book_yet"] = says_cant_book(replies)
 
     if last.action == "ask" and case.actions[0] == "ask":
         checks["asks_something"] = "?" in last.reply or "\uff1f" in last.reply

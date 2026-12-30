@@ -8,6 +8,7 @@ from typing import Any, Callable
 
 from .contract import AgentTurn, Outcome, Usage
 from .demo_pros import fill
+from .prices import BOOKABLE_TRADES
 from .prompts import SYSTEM
 from .steps import describe
 from .store import HOUSTON, Store
@@ -37,6 +38,26 @@ def keep_honest(reply: str) -> str:
     return "".join(parts).strip()
 
 
+# The prompt asks for the three things below too. These catch the times the model forgets.
+_WANTS_VISIT = re.compile(r"\b(book|schedule|confirm|set (me|it|us|one) up|send (me |us )?(someone|somebody|a plumber))\b", re.I)
+_NOT_NOW = re.compile(r"\b(don'?t|do not|not|no|never|without|before|just a price|only a price)\b", re.I)
+_ASKS_WHEN = re.compile(r"\b(what|which)\b[^.!?]*\b(day|time)\b[^.!?]*\?", re.I)
+_OFFERS_TO_LOOK = re.compile(r"\s*\b(would you like|do you want|want me|should i|shall i)\b[^.!?]*\b(time|visit|plumber)\b[^.!?]*\?\s*$", re.I)
+WHEN = "Which day and time work for you?"
+
+_WATER_LOOSE = re.compile(r"\bwater('s| is)?\b[^.!?\n]*\b(spreading|pouring|gushing|spraying|flooding|everywhere)\b"
+                          r"|\b(overflowing|flooding|gushing|spraying)\b|\bburst\b[^.!?\n]*\b(now|just)\b", re.I)
+_SHUT_OFF = re.compile(r"\b(shut|shutting|turn|turned|turning|close)\b[^.!?\n]*\b(off|valve|main)\b", re.I)
+_ALREADY_OFF = re.compile(r"\b(i|we|already)\b(?![^.!?\n]*(can'?t|won'?t|couldn'?t))[^.!?\n]*\b(shut|turned)\b[^.!?\n]*\boff\b", re.I)
+SHUT_OFF = "Shut the water off now, at the fixture's valve or the main valve."
+
+_SAYS_NO = re.compile(r"^(sorry,? |i'?m sorry,? (but )?)?(i (can'?t|cannot|won'?t)|i'?m not able to)\b", re.I)
+
+
+def wants_visit(text: str) -> bool:
+    return any(_WANTS_VISIT.search(s) and not _NOT_NOW.search(s) for s in re.split(r"(?<=[.!?])\s+|\n+", text.replace("\u2019", "'")))
+
+
 class Dispatcher:
     def __init__(self, client: Any, model: str, store: Store, homeowner_id: int, effort: str = "medium"):
         self.client, self.model, self.store, self.effort = client, model, store, effort
@@ -54,6 +75,7 @@ class Dispatcher:
 
     def say(self, text: str) -> AgentTurn:
         """One homeowner message in, one answer out."""
+        self.heard = text
         self.messages.append({"role": "user", "content": text})
         now = self.store.now()
         if f"{now:%x %H}" != self.clock:  # the first message, or a new hour
@@ -115,6 +137,11 @@ class Dispatcher:
         if not reply:
             return self._finish("ask", STUCK)
         reply = keep_honest(reply)
+        bookable = [job for job, p in self.box.priced_now.items() if p.trade in BOOKABLE_TRADES]
+        if bookable and _WATER_LOOSE.search(self.heard) and not _ALREADY_OFF.search(self.heard.replace("\u2019", "'")) and not _SHUT_OFF.search(reply):
+            reply = f"{SHUT_OFF} {reply}"
+        if bookable and wants_visit(self.heard) and not {"find_pros", "propose_visit"} & set(self.box.used):
+            reply = self._ask_when(bookable[0], reply)
         if "propose_visit" in self.box.used:
             return AgentTurn(action="propose", reply=reply, problems=list(self.box.priced.values()))
         if not self.box.used and not self.box.offered:
@@ -127,7 +154,22 @@ class Dispatcher:
             return AgentTurn(action="decline", reply=reply)
         if self.store.waiting(self.conversation_id):  # still waiting for the tap from an earlier turn
             return AgentTurn(action="propose", reply=reply, problems=list(self.box.priced.values()))
-        return AgentTurn(action="ask", reply=reply)
+        # A plain no that asks nothing is a no, even when the model didn't file it with a tool.
+        said_no = not self.box.used and not self.box.priced and "?" not in reply and _SAYS_NO.search(reply.replace("\u2019", "'"))
+        return AgentTurn(action="decline" if said_no else "ask", reply=reply)
+
+    def _ask_when(self, job: str, reply: str) -> str:
+        """They asked for a visit and the model only gave a price. Put open times on screen and ask for a day and time."""
+        call = {"job": job, "day": "any", "time": "any", "pro": "any"}
+        self.steps += 1
+        self.on_step(describe(self.steps, "find_pros", call))
+        result, failed = self.box.run("find_pros", call)
+        self.on_step(describe(self.steps, "find_pros", call, result, failed))
+        self.trace.append({"tool": "find_pros", "input": call, "result": result, "failed": failed})
+        if failed or not self.box.offered:
+            return reply
+        self.news.append("The app put open times on their screen and asked which day and time work.")
+        return reply if _ASKS_WHEN.search(reply) else f"{_OFFERS_TO_LOOK.sub('', reply)} {WHEN}"
 
     def _finish(self, action: str, reply: str) -> AgentTurn:
         self.messages.append({"role": "assistant", "content": reply})
