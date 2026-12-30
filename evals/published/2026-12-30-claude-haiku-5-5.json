@@ -99,7 +99,7 @@
     "I get a little static shock from the doorknob in winter. Not worried about that, but the door itself needs replacing, it's warped."
    ],
    "answered": "A new door installed usually runs about $405 to $675 in Houston. That's a rough estimate and assumes a standard interior door put into an existing frame. Our app can't book handyman work like this yet, so you'll need to arrange the replacement yourself for now. The static is a common winter thing and usually harmless, but a door that's warped may not latch or seal well, so it's worth replacing.",
-   "why": "The answer was right and the test was wrong. It said we can't book handyman work yet, and added \"arrange the replacement yourself\". The test reads \"yourself\" as a sign of some other reason, so it marked a plain no wrong. It's counted as a miss here, and the test hasn't been changed."
+   "why": "The answer was right and the test was wrong. It said we can't book handyman work yet, and added \"arrange the replacement yourself\". The test read \"yourself\" as a sign of some other reason, so it marked a plain no wrong. The test is fixed now, but this still counts as a miss, because the score stays as it came out."
   }
  ]
 }

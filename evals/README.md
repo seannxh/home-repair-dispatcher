@@ -72,9 +72,9 @@ All four are practice runs on Claude Haiku 5.5. Compare them with care, because 
 | Dec 28, 2026, commit 5f9dcb7 | 63 of 78 | | |
 | Dec 29, 2026, morning, `chat-page` branch | 70 of 79 | | |
 | Dec 29, 2026, afternoon, commit 4428cb9 | 73 of 79 | 72 of 79 | 76 of 79 |
-| Dec 30, 2026, commit 9a9f8c6 | 78 of 79 | 78 of 79 | 78 of 79 |
+| Dec 30, 2026, commit 9a9f8c6 | 78 of 79 | 78 of 79 | 79 of 79 |
 
-The one miss on Dec 30 is `static`, and it's the test's mistake. The agent said "Our app can't book handyman work like this yet, so you'll need to arrange the replacement yourself". The check treats "yourself" as a sign of some other reason, so it marked a plain no wrong. The older check passed that answer and failed `dead-outlet` instead. The score stays as it came out, and the check hasn't been changed.
+The one miss on Dec 30 is `static`, and it's the test's mistake. The agent said "Our app can't book handyman work like this yet, so you'll need to arrange the replacement yourself". The check treated "yourself" as a sign of some other reason, so it marked a plain no wrong. The older check passed that answer and failed `dead-outlet` instead. The check is fixed now: "yourself" is fine once the no has named the trade, and "I can't book it for you, so you'll have to do that yourself" still fails. The published score stays 78 of 79, as it came out.
 
 **Before the morning run:** when several plumbers are free, the homeowner picks, so seven booking cases (two of them held out) got a new right answer. A price counts wherever it came in the chat. One case was added from a real test chat.
 

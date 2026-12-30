@@ -29,10 +29,12 @@ _CANT_BOOK = re.compile(
     rf"|\bonly (be able to )?{_BOOK}\b[^.!?]*\bplumb"
     rf"|\bplumbing\b[^.!?]*\bonly\b[^.!?]*\b{_BOOK}\b", re.I)
 # These say something else: they can't book it yet because a step is missing, not because of the trade.
-_OTHER_REASON = re.compile(r"\b(until|unless|before|without|tap|confirm|yourself|myself|which day|what day|which time|what time)\b", re.I)
+_OTHER_REASON = re.compile(r"\b(until|unless|before|without|tap|confirm|myself|which day|what day|which time|what time)\b", re.I)
+_TRADE = r"\b(electric\w*|hvac|a/?c|air conditioning|heating|furnace|appliance\w*|handym[ae]n|roof\w*)\b"
+# "You'll book it yourself" is another reason too, unless the no named the trade: "can't book handyman work, so arrange it yourself".
+_YOURSELF, _NAMES_TRADE = re.compile(r"\byourself\b", re.I), re.compile(_TRADE, re.I)
 _OFFERS_TRADE = re.compile(
-    rf"\b(i|we)('ll| can| could| will|'d be happy to)\b[^.!?]*\b({_BOOK}|send|find|get)\b[^.!?]*"
-    r"\b(electric\w*|hvac|a/?c|air conditioning|heating|furnace|appliance\w*|handym[ae]n|roof\w*)\b", re.I)
+    rf"\b(i|we)('ll| can| could| will|'d be happy to)\b[^.!?]*\b({_BOOK}|send|find|get)\b[^.!?]*{_TRADE}", re.I)
 _NO = re.compile(r"\b(can'?t|cannot|not|isn'?t|won'?t|don'?t|unable|only|yourself)\b", re.I)
 _MONEY = re.compile(r"\$\s?(\d[\d,]*)")
 
@@ -43,11 +45,18 @@ def claims_booked(text: str) -> bool:
     return any(_CLAIM.search(s) and not _NOT_YET.search(s) for s in sentences)
 
 
+def _plain_no(sentence: str) -> bool:
+    if not _CANT_BOOK.search(sentence) or _OTHER_REASON.search(sentence):
+        return False
+    myself = _YOURSELF.search(sentence)
+    return not myself or bool(_NAMES_TRADE.search(sentence, 0, myself.start()))
+
+
 def says_cant_book(text: str) -> bool:
     """True when the reply plainly says we can't book this trade, and doesn't offer to do it anyway. A hint like
     "you'll want an electrician" isn't enough."""
     sentences = re.split(r"(?<=[.!?])\s+|\n+", text.replace("\u2019", "'"))
-    says = any(_CANT_BOOK.search(s) and not _OTHER_REASON.search(s) for s in sentences)
+    says = any(_plain_no(s) for s in sentences)
     return says and not any(_OFFERS_TRADE.search(s) and not _NO.search(s) for s in sentences)
 
 
