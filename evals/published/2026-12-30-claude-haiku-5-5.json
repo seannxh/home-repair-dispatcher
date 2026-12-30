@@ -2,7 +2,7 @@
  "date": "2026-12-30",
  "model": "claude-haiku-5-5",
  "version": "commit 9a9f8c6",
- "about": "Both the agent and one test changed since the last run, so these cases were fixed after reading their misses, and a new message could still go worse. Graded with the tests as they were before that change, these same answers also pass 78 of 79. One run can be lucky: the cases kept aside for a final test haven't been run.",
+ "about": "Both the agent and one test changed since the last run, so these cases were fixed after reading their misses, and a new message could still go worse. Graded with the tests as they were before that change, these same answers also pass 78 of 79. One run can be lucky, which is why there's a final test on cases it was never fixed on.",
  "passed": 78,
  "total": 79,
  "luck": [

@@ -14,7 +14,7 @@ python -m evals.run --agent claude --model claude-haiku-5-5 --split holdout
 
 Each case prints a line as it ends: pass or miss, the rule it broke and the count so far. Add `--only toilet-runs` to try one case first. A real run starts no new case after 2 million tokens unless you set `--max-tokens`.
 
-A real run needs `ANTHROPIC_API_KEY` set. On GitHub, the **Practice eval** workflow does it for you: it starts by hand only, uses Haiku unless you pick Sonnet, and starts no new case after 2 million tokens.
+A real run needs `ANTHROPIC_API_KEY` set. On GitHub, the **Practice eval** workflow does it for you (pick `holdout` for the final test, which prints only the answers it missed): it starts by hand only, uses Haiku unless you pick Sonnet, and starts no new case after 2 million tokens.
 
 On your own computer, never save the key in a file you commit. Every run saves its full answers in `evals/runs/`, so you can see why a case failed.
 
@@ -75,6 +75,12 @@ All four are practice runs on Claude Haiku 5.5. Compare them with care, because 
 | Dec 30, 2026, commit 9a9f8c6 | 78 of 79 | 78 of 79 | 79 of 79 |
 
 The one miss on Dec 30 is `static`, and it's the test's mistake. The agent said "Our app can't book handyman work like this yet, so you'll need to arrange the replacement yourself". The check treated "yourself" as a sign of some other reason, so it marked a plain no wrong. The older check passed that answer and failed `dead-outlet` instead. The check is fixed now: "yourself" is fine once the no has named the trade, and "I can't book it for you, so you'll have to do that yourself" still fails. The published score stays 78 of 79, as it came out.
+
+**The final test, Dec 30, 2026: 24 of 25.** One run of the 25 holdout cases on Claude Haiku 5.5, for 2 cents, with the agent and tests as they are in commit 7cc889c. Neither was changed after seeing the result. Luck alone could put the score anywhere from 80% to 99%.
+
+The one miss is `fu-plumber`, and it's a real mistake. To "I need a plumber. How much?" it asked what the problem was, gave examples as a second question, and asked if water was running. That's three questions, and the limit is two. It then got the job and the price right.
+
+An AI wrote both sets, so they're alike, and real messages will be messier. The holdout set has now been used. If the agent changes because of it, the next final test needs new cases.
 
 **Before the morning run:** when several plumbers are free, the homeowner picks, so seven booking cases (two of them held out) got a new right answer. A price counts wherever it came in the chat. One case was added from a real test chat.
 
