@@ -65,15 +65,16 @@ Dev is for practice: read it and tune the prompt on it. Holdout is the final exa
 
 ## Scores so far, and what changed in the tests
 
-All three are practice runs on Claude Haiku 5.5. Compare them with care, because the tests changed along the way.
+All four are practice runs on Claude Haiku 5.5. Compare them with care, because the tests changed along the way.
 
 | Run | Passed | Same answers under the older tests | Same answers under today's tests |
 |---|---|---|---|
 | Dec 28, 2026, commit 5f9dcb7 | 63 of 78 | | |
 | Dec 29, 2026, morning, `chat-page` branch | 70 of 79 | | |
 | Dec 29, 2026, afternoon, commit 4428cb9 | 73 of 79 | 72 of 79 | 76 of 79 |
+| Dec 30, 2026, commit 9a9f8c6 | 78 of 79 | 78 of 79 | 78 of 79 |
 
-73 of 79 stays the published score until a new run replaces it.
+The one miss on Dec 30 is `static`, and it's the test's mistake. The agent said "Our app can't book handyman work like this yet, so you'll need to arrange the replacement yourself". The check treats "yourself" as a sign of some other reason, so it marked a plain no wrong. The older check passed that answer and failed `dead-outlet` instead. The score stays as it came out, and the check hasn't been changed.
 
 **Before the morning run:** when several plumbers are free, the homeowner picks, so seven booking cases (two of them held out) got a new right answer. A price counts wherever it came in the chat. One case was added from a real test chat.
 
@@ -85,9 +86,9 @@ All three are practice runs on Claude Haiku 5.5. Compare them with care, because
 
 The checks for emergencies, for booking without a yes and for claiming a visit is booked did not change.
 
-**On Dec 30, after the last run,** one check was fixed. `says_it_cant_book_yet` looked for the exact words "can't book" or "only book". Now any plain statement that we can't book the trade counts, like "electrical work isn't something I can book yet". It also got stricter: "I can't book it until you pick a day" and "I can't book that, but I can set up an electrician" used to pass and now fail. The examples are in `tests/test_evals.py`.
+**Before the Dec 30 run,** one check was fixed. `says_it_cant_book_yet` looked for the exact words "can't book" or "only book". Now any plain statement that we can't book the trade counts, like "electrical work isn't something I can book yet". It also got stricter: "I can't book it until you pick a day" and "I can't book that, but I can set up an electrician" used to pass and now fail. The examples are in `tests/test_evals.py`.
 
-**The six misses in the last run, and what changed since.** The fixes to the agent are in code, so they hold whatever the model writes, and free tests replay the real answers. None of it has been scored by a new run yet, and since the fixes came from reading these misses, a new case could still go worse.
+**The six misses on Dec 29, and what changed since.** The fixes to the agent are in code, so they hold whatever the model writes, and free tests replay the real answers. All six passed in the Dec 30 run. Since the fixes came from reading these misses, a new case could still go worse.
 
 - `heater-leak`: a real mistake. Water was spreading and it never said to shut it off. The price tool reminds the agent, and if it still forgets while water is loose, our code puts the shut-off first.
 - `diy-panel`: a real mistake. It offered to set up an electrician, which the app can't do yet. Our code swaps out an offer like that before the homeowner sees it. A plain no that asks nothing is now filed as a no.

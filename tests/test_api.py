@@ -245,8 +245,9 @@ def test_scores_are_the_real_run_and_show_no_held_out_case(app):
     from evals.cases import load
 
     sheets = TestClient(app).get("/api/scores").json()
-    assert [(s["date"], s["passed"], s["total"]) for s in sheets] == [("2026-12-29", 73, 79), ("2026-12-28", 63, 78)]
-    assert "72 of 79" in sheets[0]["about"]  # the same answers under the older, stricter tests
+    assert [(s["date"], s["passed"], s["total"]) for s in sheets] == [
+        ("2026-12-30", 78, 79), ("2026-12-29", 73, 79), ("2026-12-28", 63, 78)]
+    assert "78 of 79" in sheets[0]["about"] and "72 of 79" in sheets[1]["about"]  # the same answers under the older, stricter tests
     for sheet in sheets:
         assert sheet["model"] == "claude-haiku-5-5" and sum(g["passed"] for g in sheet["groups"]) == sheet["passed"]
         assert len(sheet["misses"]) == sheet["total"] - sheet["passed"]

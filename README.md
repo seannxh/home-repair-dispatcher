@@ -31,11 +31,12 @@ An AI agent that works like the front desk of a home repair company. You type wh
 |---|---|---|
 | Dec 28, 2026 | 63 of 78 (81%) | first run |
 | Dec 29, 2026, morning | 70 of 79 (89%) | the homeowner picks the plumber, one case added, and a price counts anywhere in the chat |
-| Dec 29, 2026, afternoon | **73 of 79 (92%)** | three agent fixes, and three kinds of right answers the tests had marked wrong |
+| Dec 29, 2026, afternoon | 73 of 79 (92%) | three agent fixes, and three kinds of right answers the tests had marked wrong |
+| Dec 30, 2026 | **78 of 79 (99%)** | three agent fixes, and one test that missed a plainly worded no |
 
-In the last run it caught 9 of 9 emergencies and never booked without a yes. It took 2.8 seconds for a typical chat and cost 7 cents for all 79.
+In the last run it caught 9 of 9 emergencies and never booked without a yes. It took 2.7 seconds for a typical chat and cost 7 cents for all 79. The one miss was a right answer that the test read wrong, and it still counts as a miss.
 
-These are practice scores. The agent was fixed after reading its misses, so a new message could go worse. The tests changed too: under the tests from before the last change, the same answers pass 72 of 79. Two more fixes went in after that run, for its two real mistakes, and haven't been scored. [evals/README.md](evals/README.md) lists every change and every miss. The 25 kept-aside cases haven't been run on a real model yet.
+These are practice scores. The agent was fixed after reading its misses, so a new message could go worse, and one run can be lucky. The tests changed along the way too, but under the tests from before the last change, the newest answers also pass 78 of 79. [evals/README.md](evals/README.md) lists every change and every miss. The 25 kept-aside cases haven't been run on a real model yet.
 
 ## Set up
 

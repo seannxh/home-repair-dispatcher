@@ -1,0 +1,2 @@
+# Why each case missed, written after reading the answers.
+static: The answer was right and the test was wrong. It said we can't book handyman work yet, and added "arrange the replacement yourself". The test reads "yourself" as a sign of some other reason, so it marked a plain no wrong. It's counted as a miss here, and the test hasn't been changed.
