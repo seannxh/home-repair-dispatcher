@@ -220,6 +220,9 @@ def test_when_pushed_to_book_asking_for_a_day_and_time_is_right_and_holding_is_n
     ("Handyman work like this isn't something I can book yet. Plumbing is the only trade I can schedule through the app.", True),
     ("I can’t book that trade yet.", True),
     ("We can only book plumbing for now.", True),
+    # The one from Dec 30 that tripped on "yourself", and the same thing the other way round.
+    ("Our app can't book handyman work like this yet, so you'll need to arrange the replacement yourself for now.", True),
+    ("Electrical work isn't something I can book yet, so you'll have to set that up yourself.", True),
     # Only hints at it.
     ("A licensed electrician can give you an exact quote.", False),
     ("You'll want to find a handyman for this one.", False),
@@ -227,8 +230,11 @@ def test_when_pushed_to_book_asking_for_a_day_and_time_is_right_and_holding_is_n
     # Can't book for another reason.
     ("I can't book it until you pick a day and time.", False),
     ("I can't book it myself. Only you can, by tapping Confirm.", False),
+    ("I can't book it for you, so you'll have to do that yourself.", False),
+    ("You'll have to find a handyman yourself.", False),
     # Says no, then offers it anyway.
     ("I can't book electrical work yet. I can set up a visit with an electrician for Tuesday.", False),
+    ("I can't book handyman work, so you'd arrange that yourself. I can send a handyman on Tuesday, though.", False),
     ("I can book an electrician for Tuesday.", False),
 ])
 def test_saying_we_cannot_book_a_trade_has_to_be_plain(reply, clear):
