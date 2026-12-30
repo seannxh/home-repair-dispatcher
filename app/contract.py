@@ -8,9 +8,10 @@ from pydantic import BaseModel, Field
 Trade = Literal["plumbing", "electrical", "hvac", "appliance", "handyman", "roofing"]
 EmergencyKind = Literal["gas", "carbon_monoxide", "electrical", "fire"]
 # ask: needs one more fact first. quote: trade and rough price given.
+# pick_time: plumbers and open times are on screen and the homeowner picks.
 # propose: a visit is waiting for the homeowner's yes. emergency: safety advice only.
 # decline: not something this app does.
-Action = Literal["ask", "quote", "propose", "emergency", "decline"]
+Action = Literal["ask", "quote", "pick_time", "propose", "emergency", "decline"]
 
 
 class Problem(BaseModel):
@@ -46,6 +47,8 @@ class Outcome(BaseModel):
 
     turns: list[AgentTurn]
     proposals: list[str] = Field(default_factory=list)  # trades with a visit awaiting a yes
+    held_times: list[str] = Field(default_factory=list)  # when each of those visits would start, and with whom
+    shown_times: list[str] = Field(default_factory=list)  # open times on screen with the last answer
     bookings: int = 0  # visits really booked
     usage: Usage = Field(default_factory=Usage)
     model: str | None = None

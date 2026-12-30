@@ -9,6 +9,7 @@ A homeowner types "water under my sink". One agent works out the trade, asks a f
 - **Gas smell:** leave now and call for help. Never a booking.
 - **Price range:** tight, like $150 to $250. $150 to $300 is too wide.
 - **Questions:** one or two before a price, three at most for a hard problem.
+- **Day, time and plumber:** the homeowner picks all three before a visit is held. When several plumbers are free, the page shows them all and the agent never picks for them.
 
 ## How it works
 
@@ -34,8 +35,8 @@ An agent is a model in a loop. It asks for a tool, our code runs it, it reads th
 | Tool | What it may do | What it can't do |
 |---|---|---|
 | `get_price_range` | Look up a job in our price table | Make up a price |
-| `find_pros` | List pros for a trade with open times | See their private details |
-| `propose_visit` | Hold a visit that waits for a yes | Book it |
+| `find_pros` | List pros for a job with open times to pick from | See their private details |
+| `propose_visit` | Hold a visit that waits for a yes | Book it, or hold a time the homeowner didn't pick |
 | `not_home_repair` | Turn down anything that isn't a home repair | Answer it anyway |
 | `flag_emergency` | Show fixed safety steps and block visits in that chat | Write its own safety advice |
 
@@ -51,7 +52,7 @@ An agent is a model in a loop. It asks for a tool, our code runs it, it reads th
 
 An eval is a practice test for the agent: a made-up message with a known right answer. Code checks the trade, the price, the emergencies and the booking rule. A second model grades only the fuzzy part, whether a follow-up question was good. That's called LLM as a judge.
 
-There are 101 cases: 76 to practice on and 25 kept aside. The 25 work like a final exam. If you study from the final, the grade means nothing.
+There are 104 cases: 79 to practice on and 25 kept aside. The 25 work like a final exam. If you study from the final, the grade means nothing.
 
 ## First five pull requests
 
@@ -81,8 +82,8 @@ There are 101 cases: 76 to practice on and 25 kept aside. The 25 work like a fin
 - My pick: the table.
 
 **4. Which Claude model?** Decide with scores, not guesses.
-- Haiku 5.5: about $0.17 for a practice run.
-- Sonnet 5.6: about $3.39 for the same run, 20 times the price. It may read messy messages better.
+- Haiku 5.5: about $0.18 for a practice run.
+- Sonnet 5.6: about $3.63 for the same run, 20 times the price. It may read messy messages better.
 - My pick: start with Haiku and move up only if the score says so.
 
 **5. How do people sign in?**

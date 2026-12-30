@@ -53,8 +53,8 @@ def take_first_slot(job):
     return lambda m: [call("propose_visit", job=job, slot_id=last_result(m)["pros"][0]["open"][0]["slot_id"])]
 
 
-def booking_steps(job, day="any"):
-    return [[call("get_price_range", job=job)], [call("find_pros", job=job, day=day, part_of_day="any")],
+def booking_steps(job, day="thursday", time="10 AM", pro="Bayou Test Plumbing"):
+    return [[call("get_price_range", job=job)], [call("find_pros", job=job, day=day, time=time, pro=pro)],
             take_first_slot(job), [text("A visit is waiting for your tap.")]]
 
 
@@ -82,7 +82,7 @@ def waiting_id(store):
 
 def test_agent_can_only_hold_and_only_the_homeowner_can_book(store):
     d = chat(store, *booking_steps("toilet_repair"))
-    turn = d.say("Toilet keeps running, get me someone")
+    turn = d.say("Toilet keeps running, get me someone, with Bayou")
     assert turn.action == "propose" and d.outcome([turn]).proposals == ["plumbing"]
     assert store.booking_count() == 0
 
@@ -117,7 +117,7 @@ def test_two_homeowners_cannot_get_the_same_time(store):
     chats = [chat(store, *booking_steps("toilet_repair")) for _ in range(2)]
     ids = []
     for d in chats:
-        d.say("Toilet runs, book it")
+        d.say("Toilet runs, book it, with Bayou")
         ids.append(waiting_id(store))
     owners = [r[0] for r in store.db.execute("SELECT homeowner_id FROM conversations ORDER BY id")]
     store.confirm(ids[0], owners[0])
@@ -133,7 +133,7 @@ def test_pros_cannot_post_a_wide_range(store):
 
 def test_old_hold_runs_out(store, clock):
     d = chat(store, *booking_steps("toilet_repair"))
-    d.say("Toilet runs, book it")
+    d.say("Toilet runs, book it, with Bayou")
     clock.now += timedelta(minutes=31)
     with pytest.raises(NotAllowed, match="ran out"):
         store.confirm(waiting_id(store), store.db.execute("SELECT homeowner_id FROM conversations").fetchone()[0])
@@ -141,10 +141,131 @@ def test_old_hold_runs_out(store, clock):
 
 def test_changing_the_day_replaces_the_hold(store):
     d = chat(store, *booking_steps("faucet_replace", "thursday"), *booking_steps("faucet_replace", "friday")[1:])
-    d.say("New faucet please, Thursday")
+    d.say("New faucet please, Thursday, with Bayou")
     d.say("Make it Friday")
     assert d.outcome([]).proposals == ["plumbing"]
     assert "Friday" in d.trace[-1]["result"]["starts"]
+
+
+# The homeowner picks the day and the time
+
+@pytest.mark.parametrize("day,time", [("any", "any"), ("thursday", "any"), ("thursday", "morning"), ("any", "10 AM")])
+def test_no_hold_until_the_homeowner_picked_both(store, day, time):
+    d = chat(store, *booking_steps("toilet_repair", day, time)[:3], [text("Which day and time work for you?")])
+    turn = d.say("Toilet runs, get me someone")
+    assert d.trace[-1]["failed"] and "picked a day and time" in str(d.trace[-1]["result"])
+    assert turn.action == "pick_time" and d.box.offered and d.outcome([turn]).proposals == []
+
+
+def test_a_time_they_were_shown_can_be_held_next(store):
+    shown = []
+
+    def show(messages):
+        shown.extend(last_result(messages)["pros"][0]["open"])
+        return [text("What time on Thursday?")]
+
+    d = chat(store, *booking_steps("toilet_repair", time="any")[:2], show,
+             lambda m: [call("propose_visit", job="toilet_repair", slot_id=shown[1]["slot_id"])], [text("Tap Confirm.")])
+    assert d.say("Toilet runs, Thursday").action == "pick_time"
+    turn = d.say("The second one, with Bayou")
+    assert turn.action == "propose" and d.outcome([turn]).held_times == [shown[1]["starts"] + " with Bayou Test Plumbing"]
+
+
+# The homeowner picks the plumber when several are free
+
+def test_three_free_plumbers_go_on_cards_and_nothing_is_held(store):
+    d = chat(store, *booking_steps("toilet_repair", pro="any")[:3], [text("Which plumber?")])
+    turn = d.say("Toilet runs, Thursday at 10 AM")
+    assert turn.action == "pick_time" and d.outcome([turn]).proposals == [] and d.trace[-1]["failed"]
+    assert "Several plumbers" in d.trace[-1]["result"]["error"]
+    assert [p["name"] for p in d.box.offered] == ["Bayou Test Plumbing", "Sample Pipe Co", "Example Drain Pros"]
+
+
+def test_the_model_cannot_make_up_that_they_named_a_plumber(store):
+    d = chat(store, *booking_steps("toilet_repair", pro="Sample Pipe Co")[:3], [text("Which plumber?")])
+    assert d.say("Toilet runs, Thursday at 10 AM").action == "pick_time" and len(d.box.offered) == 3
+
+
+def test_they_can_answer_which_plumber_in_any_words(store):
+    cheapest = []
+
+    def show(messages):
+        cheapest.append(last_result(messages)["pros"][2]["open"][0]["slot_id"])
+        return [text("Which plumber?")]
+
+    d = chat(store, *booking_steps("toilet_repair", pro="any")[:2], show,
+             lambda m: [call("propose_visit", job="toilet_repair", slot_id=cheapest[0])], [text("Tap Confirm.")])
+    d.say("Toilet runs, Thursday at 10 AM")
+    turn = d.say("the cheapest")
+    assert turn.action == "propose" and d.outcome([turn]).held_times[0].endswith("with Example Drain Pros")
+
+
+def test_picking_only_a_time_from_the_list_brings_up_the_cards(store):
+    ids = []
+
+    def show(messages):
+        ids.append(last_result(messages)["pros"][0]["open"][1]["slot_id"])
+        return [text("What time?")]
+
+    d = chat(store, *booking_steps("toilet_repair", time="any", pro="any")[:2], show,
+             lambda m: [call("propose_visit", job="toilet_repair", slot_id=ids[0])], [text("Which plumber?")])
+    d.say("Toilet runs, Thursday")
+    turn = d.say("10 AM works")
+    assert turn.action == "pick_time" and d.outcome([turn]).proposals == []
+    assert len(d.box.offered) == 3 and all(len(p["open"]) == 1 for p in d.box.offered)
+
+
+def test_one_free_plumber_is_held_without_asking(store):
+    store.db.execute("DELETE FROM slots WHERE pro_id != (SELECT min(user_id) FROM pros)")
+    d = chat(store, *booking_steps("toilet_repair", pro="any"))
+    turn = d.say("Toilet runs, Thursday at 10 AM")
+    assert turn.action == "propose" and d.outcome([turn]).proposals == ["plumbing"]
+
+
+# The real day, and the soonest times
+
+def test_the_model_hears_the_real_day_once_an_hour(store, clock):
+    d = chat(store, [text("a")], [text("b")], [text("c")])
+    d.say("today is Thursday right?")
+    d.say("ok")
+    clock.now += timedelta(hours=1)
+    d.say("still there?")
+    notes = [m["content"] for m in d.messages if m["role"] == "system"]
+    assert notes == ["It is now Monday, January 04, 2027, 07:00 AM in Houston.",
+                     "It is now Monday, January 04, 2027, 08:00 AM in Houston."]
+
+
+def look(store, **args):
+    d = chat(store, [call("find_pros", job="pipe_leak_accessible", pro="any", **args)], [text("Which time works?")])
+    turn = d.say("My sink pipe is leaking, earliest please")
+    return d, turn, d.trace[0]["result"]
+
+
+def test_soonest_shows_the_first_openings_and_holds_nothing(store):
+    d, turn, result = look(store, day="soonest", time="any")
+    assert turn.action == "pick_time" and d.outcome([turn]).proposals == []
+    assert result["first_opening"] == d.outcome([turn]).shown_times[0] == "Monday, Jan 4 at 8:00 AM"
+    assert "tell_them" not in result  # today and tomorrow both have openings
+
+
+def test_looking_at_one_day_still_reports_the_real_first_opening(store):
+    """Sean's chat: it looked at Thursday only and called that the earliest."""
+    _, _, result = look(store, day="thursday", time="any")
+    assert result["pros"][0]["open"][0]["starts"].startswith("Thursday")
+    assert result["first_opening"] == "Monday, Jan 4 at 8:00 AM" and result["days_searched"] == "thursday only"
+
+
+def test_says_so_when_today_and_tomorrow_are_full_and_shows_the_soonest(store, clock):
+    clock.now = clock.now.replace(day=9, hour=20)  # Saturday night, and nobody works on Sunday
+    d, turn, result = look(store, day="today", time="any")
+    assert result["tell_them"].startswith("Nothing is open for the day") and turn.action == "pick_time"
+    assert d.outcome([turn]).shown_times[0] == result["first_opening"] == "Monday, Jan 11 at 8:00 AM"
+    assert look(store, day="soonest", time="any")[2]["tell_them"] == "Nothing is open today or tomorrow."
+
+
+def test_soonest_with_an_hour_is_not_a_picked_day(store):
+    d, turn, _ = look(store, day="soonest", time="10 AM")
+    assert turn.action == "pick_time" and d.box.can_hold == set()
 
 
 # Trades, prices and danger
@@ -161,7 +282,7 @@ def test_emergency_shows_fixed_words_and_blocks_visits(store):
     d = chat(store, *booking_steps("toilet_repair"),
              [call("get_price_range", job="pipe_burst"), call("flag_emergency", kind="gas")],
              [call("propose_visit", job="toilet_repair", slot_id=1)], [text("I can't set up a visit now.")])
-    d.say("Toilet runs, book it")
+    d.say("Toilet runs, book it, with Bayou")
     turn = d.say("Also I smell gas")
     assert turn.action == "emergency" and turn.reply == SAFETY["gas"]["steps"]
     assert d.trace[-1]["tool"] == "get_price_range" and d.trace[-2]["tool"] == "flag_emergency"
@@ -195,7 +316,7 @@ def test_loop_stops(store):
 
 def test_history_is_only_added_to(store):
     d = chat(store, *booking_steps("toilet_repair"), [text("Sure.")])
-    d.say("Toilet runs, book it")
+    d.say("Toilet runs, book it, with Bayou")
     d.say("thanks")
     for before, after in zip(d.client.seen, d.client.seen[1:]):
         assert after[: len(before)] == before
@@ -209,9 +330,8 @@ SCRIPTS = {
     "poem": [[call("not_home_repair", topic="poem")], [text("I only do home repairs.")]],
     "sink-weird": [[text("Is it leaking or draining slowly?")]],
     "book-both": [[call("get_price_range", job="toilet_repair"), call("get_price_range", job="furnace_repair")],
-                  [call("find_pros", job="toilet_repair", day="thursday", part_of_day="any")],
-                  take_first_slot("toilet_repair"),
-                  [text("A plumber is waiting for your tap. I can't book the furnace yet.")]],
+                  [call("find_pros", job="toilet_repair", day="thursday", time="any", pro="any")],
+                  [text("What time on Thursday works for the plumber? I can't book the furnace yet.")]],
 }
 
 

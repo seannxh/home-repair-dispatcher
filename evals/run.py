@@ -23,6 +23,7 @@ from .baselines import BASELINES
 from .cases import Case, load
 from .graders import grade
 
+MOST_TOKENS = 2_000_000  # a real run starts no new case after this, about $1 at the very most on Haiku
 RUNS = Path(__file__).parent / "runs"
 # Guesses used only by --estimate. A real run counts tokens from the API's own numbers.
 GUESS = {"calls_per_message": 3, "input_per_call": 4000, "output_per_call": 500}
@@ -43,8 +44,8 @@ def attempt(case: Case, rep: int, make) -> tuple[str, dict]:
     }
 
 
-def run(cases: list[Case], make, reps: int = 1, workers: int = 4, max_tokens: int | None = None):
-    """Returns graded rows and errors. Once max_tokens is used up, no new case starts."""
+def run(cases: list[Case], make, reps: int = 1, workers: int = 4, max_tokens: int | None = None, tell=lambda kind, row: None):
+    """Returns graded rows and errors. Once max_tokens is used up, no new case starts. tell hears about each case as it ends."""
     used, lock = 0, threading.Lock()
 
     def one(job: tuple[Case, int]) -> tuple[str, dict]:
@@ -57,11 +58,29 @@ def run(cases: list[Case], make, reps: int = 1, workers: int = 4, max_tokens: in
         with lock:
             usage = row.get("usage", {})
             used += sum(n for name, n in usage.items() if name != "calls")
+            tell(kind, row)
         return kind, row
 
     with ThreadPoolExecutor(workers) as pool:
         done = list(pool.map(one, [(c, r) for r in range(reps) for c in cases]))
     return [r for kind, r in done if kind == "ok"], [r for kind, r in done if kind == "error"]
+
+
+def live_lines(total: int, show_names: bool = True):
+    """Prints one line as each case ends. The final exam's lines leave the names out, so nobody studies from them."""
+    done = passed = 0
+
+    def tell(kind: str, row: dict) -> None:
+        nonlocal done, passed
+        done += 1
+        passed += bool(row.get("passed"))
+        broke = ", ".join(name for name, ok in row.get("checks", {}).items() if not ok)
+        word = "error" if kind == "error" else "pass" if row["passed"] else "MISS"
+        line = f"{done:>3} of {total}  {word:<5} {row['id'] if show_names else 'hidden'}"
+        why = row["error"] if kind == "error" else f"broke: {broke}" if broke and show_names else ""
+        print(f"{line:<44} {passed} passed so far" + (f"  {why}" if why else ""), flush=True)
+
+    return tell
 
 
 def spread(cases: list[Case], most: int) -> list[Case]:
@@ -135,7 +154,11 @@ def main() -> None:
     else:
         make = BASELINES[a.agent]
 
-    rows, errors = run(cases, make, a.reps, max_tokens=a.max_tokens)
+    cap = a.max_tokens if a.max_tokens is not None or a.agent != "claude" else MOST_TOKENS
+    if a.agent == "claude":
+        print(f"Running {len(cases) * a.reps} cases on {a.model}. Press Ctrl+C to stop.\n", flush=True)
+    rows, errors = run(cases, make, a.reps, max_tokens=cap, tell=live_lines(len(cases) * a.reps, a.split == "dev"))
+    print()
     judged = grade_questions(rows, cases, a.judge_model) if a.judge_model and a.agent == "claude" else None
     folder = RUNS / f"{datetime.now():%Y%m%d-%H%M%S}-{a.agent}-{a.split}"
     folder.mkdir(parents=True)

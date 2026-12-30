@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from functools import wraps
 from zoneinfo import ZoneInfo
 
 from .prices import BOOKABLE_TRADES, jobs
@@ -33,18 +35,30 @@ class NotAllowed(Exception):
     """The server said no. The message is safe to show."""
 
 
+def _one_at_a_time(method):
+    """Web requests run on several threads and share one database connection, so each call takes a turn."""
+    @wraps(method)
+    def locked(self, *args, **kwargs):
+        with self.lock:
+            return method(self, *args, **kwargs)
+    return locked
+
+
 class Store:
     def __init__(self, path: str = ":memory:", now: Callable[[], datetime] | None = None):
-        self.db = sqlite3.connect(path)
+        self.lock = threading.RLock()
+        self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript(SCHEMA)
         self.now = now or (lambda: datetime.now(HOUSTON))
 
+    @_one_at_a_time
     def add_user(self, role: str, name: str) -> int:
         with self.db:
             return self.db.execute("INSERT INTO users (role, name) VALUES (?, ?)", (role, name)).lastrowid
 
+    @_one_at_a_time
     def add_pro(self, name: str, trade: str, rating: float, prices: dict[str, tuple[int, int]], starts: list[datetime]) -> int:
         pro = self.add_user("pro", name)
         with self.db:
@@ -53,20 +67,25 @@ class Store:
             self.db.executemany("INSERT INTO slots (pro_id, starts_at) VALUES (?, ?)", [(pro, s.isoformat()) for s in starts])
         return pro
 
+    @_one_at_a_time
     def start_conversation(self, homeowner_id: int) -> int:
         with self.db:
             return self.db.execute("INSERT INTO conversations (homeowner_id) VALUES (?)", (homeowner_id,)).lastrowid
 
     # What the agent's tools may do
 
+    @_one_at_a_time
     def mark_emergency(self, conversation_id: int, kind: str) -> None:
         with self.db:
             self.db.execute("UPDATE conversations SET emergency = ? WHERE id = ?", (kind, conversation_id))
             self.db.execute("UPDATE proposals SET status = 'replaced' WHERE conversation_id = ? AND status = 'waiting'",
                             (conversation_id,))
 
-    def find_pros(self, job: str, day: str, part: str) -> list[dict]:
-        hours = {"any": (0, 24), "morning": (0, 12), "afternoon": (12, 17), "evening": (17, 24)}[part]
+    @_one_at_a_time
+    def find_pros(self, job: str, day: str, time: str) -> list[dict]:
+        """day is any, soonest, today, tomorrow or a weekday. time is any, a part of the day, or an exact hour such as 10 AM."""
+        date = {"today": self.now().date(), "tomorrow": self.now().date() + timedelta(days=1)}.get(day)
+        parts = {"any": range(24), "morning": range(12), "afternoon": range(12, 17), "evening": range(17, 24)}
         found = []
         for pro in self.db.execute(
             "SELECT u.id, u.name, p.rating, s.low, s.high FROM services s JOIN pros p ON p.user_id = s.pro_id "
@@ -79,13 +98,17 @@ class Store:
                 "ORDER BY starts_at", (pro["id"],),
             ):
                 start = datetime.fromisoformat(slot["starts_at"])
-                if start > self.now() and day in ("any", f"{start:%A}".lower()) and hours[0] <= start.hour < hours[1]:
-                    open_slots.append({"slot_id": slot["id"], "starts": _nice(start)})
+                if start > self.now() and (start.date() == date if date else day in ("any", "soonest", f"{start:%A}".lower())) and (
+                        start.hour in parts[time] if time in parts else _hour(start) == time and start.minute == 0):
+                    open_slots.append((start, {"slot_id": slot["id"], "starts": _nice(start)}))
             if open_slots:
-                found.append({"name": pro["name"], "rating": pro["rating"], "posted_price": f"${pro['low']} to ${pro['high']}",
-                              "open": open_slots[:3]})
-        return found
+                found.append((open_slots[0][0], {"name": pro["name"], "rating": pro["rating"], "posted_price": f"${pro['low']} to ${pro['high']}",
+                              "open": [s for _, s in (_two_a_day(open_slots) if day == "any" else open_slots)][:4 if day == "soonest" else 6]}))
+        if day == "soonest":
+            found.sort(key=lambda pro: pro[0])
+        return [pro for _, pro in found]
 
+    @_one_at_a_time
     def propose(self, conversation_id: int, job: str, slot_id: int) -> dict:
         """Hold a visit until the homeowner says yes. Holding is not booking."""
         chat = self.db.execute("SELECT emergency FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
@@ -112,6 +135,7 @@ class Store:
 
     # What only the homeowner's Confirm button may do. This is never an agent tool.
 
+    @_one_at_a_time
     def confirm(self, proposal_id: int, homeowner_id: int) -> int:
         """Book a held visit. homeowner_id comes from the signed-in session, never from chat text."""
         row = self.db.execute(
@@ -132,14 +156,42 @@ class Store:
             raise NotAllowed("Someone else just took that time. Pick another one.") from exc
         return booking
 
+    @_one_at_a_time
     def waiting(self, conversation_id: int) -> list[str]:
         """The trade of each visit still waiting for a yes in this chat."""
         rows = self.db.execute("SELECT job FROM proposals WHERE conversation_id = ? AND status = 'waiting' ORDER BY id",
                                (conversation_id,))
         return [jobs()[r["job"]]["trade"] for r in rows]
 
+    @_one_at_a_time
+    def visits(self, conversation_id: int) -> list[dict]:
+        """Held and booked visits in this chat, with what the homeowner needs to decide."""
+        rows = self.db.execute(
+            "SELECT p.id, p.job, p.low, p.high, p.status, s.starts_at, u.name FROM proposals p "
+            "JOIN slots s ON s.id = p.slot_id JOIN users u ON u.id = s.pro_id "
+            "WHERE p.conversation_id = ? AND p.status != 'replaced' AND (p.status = 'booked' OR p.expires_at > ?) ORDER BY p.id",
+            (conversation_id, self.now().isoformat()))
+        return [{"id": r["id"], "pro": r["name"], "job": jobs()[r["job"]]["label"], "low": r["low"], "high": r["high"],
+                 "starts": _nice(datetime.fromisoformat(r["starts_at"])), "status": r["status"]} for r in rows]
+
+    @_one_at_a_time
     def booking_count(self) -> int:
         return self.db.execute("SELECT count(*) FROM bookings").fetchone()[0]
+
+
+def _two_a_day(slots: list[tuple[datetime, dict]]) -> list[tuple[datetime, dict]]:
+    """The first morning time and the first later time of each day, so the choice covers several days."""
+    seen, out = set(), []
+    for start, slot in slots:
+        half = (start.date(), start.hour < 12)
+        if half not in seen:
+            seen.add(half)
+            out.append((start, slot))
+    return out
+
+
+def _hour(start: datetime) -> str:
+    return f"{start.hour % 12 or 12} {start:%p}"
 
 
 def _nice(start: datetime) -> str:

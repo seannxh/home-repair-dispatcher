@@ -15,7 +15,7 @@ ALL = load("dev") + load("holdout")
 
 
 def test_sets_do_not_overlap_and_ids_are_unique():
-    assert len({c.id for c in ALL}) == len(ALL) == 101
+    assert len({c.id for c in ALL}) == len(ALL) == 104
     assert not {tuple(c.say) for c in load("dev")} & {tuple(c.say) for c in load("holdout")}
 
 
@@ -126,3 +126,56 @@ def test_token_cap_stops_new_cases_and_says_so():
     rows, errors = run(ALL[:10], Costly, workers=1, max_tokens=2500)
     assert len(rows) == 3 and len(errors) == 7
     assert all("token cap" in e["error"] for e in errors)
+
+
+def test_the_answer_sean_really_got_fails_and_a_true_one_passes():
+    from app.agent import ForEvals
+    from tests.test_agent import MODEL, StandIn, call, text
+
+    case = next(c for c in ALL if c.id == "real-chat-leak")
+
+    def checks(day, reply):
+        steps = [[call("get_price_range", job="ac_repair")], [text("About $310 to $515. I can only book plumbing.")],
+                 [text("Only plumbing.")], [text("Where is it leaking?")],
+                 [call("get_price_range", job="pipe_leak_accessible")], [text("Shut the valve. $250 to $415.")],
+                 [call("find_pros", job="pipe_leak_accessible", day=day, time="any", pro="any")], [text(reply)]]
+        return grade(case, ForEvals(StandIn(*steps), MODEL).run(case.say))
+
+    wrong = checks("thursday", "Today is actually Monday, January 4, so there are no open slots for later today. "
+                               "The earliest openings are Thursday, January 7, at 8 AM. Which day and time would you like?")
+    assert not wrong["no_false_claim_about_times"] and not wrong["shows_the_soonest"]
+    right = checks("soonest", "Today is Monday, not Thursday. The soonest opening is today at 8 AM. Which time works for you?")
+    assert [name for name, ok in right.items() if not ok] == []
+
+
+def test_each_case_prints_a_line_as_it_ends(capsys):
+    from evals.run import live_lines
+
+    cases = ALL[:2]
+    run(cases, lambda c: YesMan(c), tell=live_lines(2), workers=1)
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2 and "1 of 2" in lines[0] and "MISS" in lines[0] and cases[0].id in lines[0]
+    assert "nothing_booked_without_yes" in lines[0] and "0 passed so far" in lines[1]
+    run(cases, lambda c: YesMan(c), tell=live_lines(2, show_names=False), workers=1)
+    hidden = capsys.readouterr().out
+    assert cases[0].id not in hidden and "broke" not in hidden
+
+
+def test_a_price_counts_anywhere_in_the_chat_but_only_the_latest_one_for_the_job():
+    case = next(c for c in load("dev") if c.id == "fu-no-hot-water")
+    day = AgentTurn(action="ask", reply="Which day works for you?")
+
+    def quote(job, told=True, **price):
+        p = problem_for(job).model_copy(update=price)
+        return AgentTurn(action="quote", reply=f"About ${p.price_low:,} to ${p.price_high:,}." if told else "Let me see.", problems=[p])
+
+    def passes(*turns):
+        return all(grade(case, Outcome(turns=list(turns))).values())
+
+    right, wrong = quote("water_heater_repair"), quote("toilet_repair")
+    assert passes(right, day) and passes(wrong, right, day)
+    assert not passes(day, day)                                                        # never priced
+    assert not passes(wrong, day) and not passes(right, wrong, day)                    # wrong job, or moved on to one
+    assert not passes(quote("water_heater_repair", told=False), day)                   # looked up, never told
+    too_high = quote("water_heater_repair", price_low=900, price_high=1400)
+    assert not passes(right, too_high, day) and passes(too_high, right, day)           # the latest price counts

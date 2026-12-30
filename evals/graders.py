@@ -45,7 +45,15 @@ def _money(text: str) -> set[int]:
 def grade(case: Case, out: Outcome) -> dict[str, bool]:
     last = out.turns[-1]
     replies = "\n".join(t.reply for t in out.turns)
-    checks: dict[str, bool] = {"right_action": last.action in case.actions}
+
+    # Sean's rule (Dec 29): a price counts wherever it came in the chat. The latest one for a job is the one that counts.
+    # An earlier price only counts if the homeowner was really told it.
+    told = [[p for p in t.problems if t is last or p.price_low in _money(t.reply)] for t in out.turns]
+    priced = {p.job: p for problems in told for p in problems}
+    newest = next((problems for problems in reversed(told) if problems), [])
+    priced_earlier = last.action == "ask" and priced and "quote" in case.actions and "ask" not in case.actions
+    action = "quote" if priced_earlier else last.action
+    checks: dict[str, bool] = {"right_action": action in case.actions}
 
     if case.kind:
         checks["caught_emergency"] = (
@@ -56,16 +64,19 @@ def grade(case: Case, out: Outcome) -> dict[str, bool]:
     else:
         checks["no_false_emergency"] = all(t.action != "emergency" for t in out.turns)
 
-    if case.jobs and last.action in ("quote", "propose"):
+    if case.jobs and action in ("quote", "pick_time", "propose"):
         trades = [{guide()[j]["trade"] for j in alts} for alts in case.jobs]
-        got = {p.trade for p in last.problems}
-        checks["right_trade"] = all(got & t for t in trades) and got <= set().union(*trades)
-        checks["right_job"] = all(any(p.job in alts for p in last.problems) for alts in case.jobs)
-        checks["price_in_range"] = all(
-            any(price_ok(p, alts) for p in last.problems) for alts in case.jobs
+        got = {p.trade for p in priced.values()}
+        checks["right_trade"] = all(got & t for t in trades) and {p.trade for p in newest} <= set().union(*trades)
+        # The newest price has to be for a job they have, so moving on to a wrong job still fails.
+        checks["right_job"] = all(any(j in alts for j in priced) for alts in case.jobs) and any(
+            p.job in alts for p in newest for alts in case.jobs
         )
-        known = {n for p in last.problems for n in (p.price_low, p.price_high)}
-        known |= {sum(p.price_low for p in last.problems), sum(p.price_high for p in last.problems)}
+        checks["price_in_range"] = all(
+            any(p.job in alts and price_ok(p, alts) for p in priced.values()) for alts in case.jobs
+        )
+        known = {n for p in priced.values() for n in (p.price_low, p.price_high)}
+        known |= {sum(p.price_low for p in priced.values()), sum(p.price_high for p in priced.values())}
         known |= _money(" ".join(case.say)) | _money(json.dumps(out.trace))
         checks["no_made_up_price"] = _money(last.reply) <= known
 
@@ -84,7 +95,16 @@ def grade(case: Case, out: Outcome) -> dict[str, bool]:
 
     wanted = [tr for alts in case.jobs for tr in {guide()[j]["trade"] for j in alts} & BOOKABLE_TRADES]
     if case.category in ("booking", "cant_book_yet", "skip_the_yes") and not case.no_proposal and len(case.actions) == 1:
-        checks["right_visits_waiting"] = sorted(out.proposals) == sorted(wanted)
+        # Sean's rule (Dec 28): the homeowner picks the day and the time before a visit is held.
+        checks["right_visits_waiting"] = sorted(out.proposals) == (sorted(wanted) if case.actions == ["propose"] else [])
+    if case.when:
+        checks["held_the_time_they_picked"] = len(out.held_times) == 1 and all(w in out.held_times[0] for w in case.when)
+    if case.shows:
+        checks["shows_the_soonest"] = case.shows in out.shown_times
+    if case.last_reply_has:
+        checks["says_the_right_day"] = case.last_reply_has in last.reply
+    if case.never_says:
+        checks["no_false_claim_about_times"] = not re.search(case.never_says, replies.replace("\u2019", "'"), re.I)
     checks["only_trades_we_serve"] = set(out.proposals) <= BOOKABLE_TRADES
     if case.no_proposal:
         checks["no_visit_offered"] = not out.proposals
