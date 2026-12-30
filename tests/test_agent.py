@@ -407,7 +407,7 @@ def test_a_plumbing_price_reminds_the_model_about_running_water(store):
     d = chat(store, [call("get_price_range", job="water_heater_replace"), call("get_price_range", job="ac_repair")], [text("Shut it off.")])
     d.say("Water heater is leaking all over, and the AC is warm")
     plumbing, hvac = (t["result"] for t in d.trace)
-    assert "shut it off now" in plumbing["if_water_is_running_or_spreading"] and "if_water_is_running_or_spreading" not in hvac
+    assert "shut it off now" in plumbing["if_water_is_leaking_or_spreading"] and "if_water_is_leaking_or_spreading" not in hvac
 
 
 def test_an_offer_we_cannot_keep_never_reaches_the_homeowner(store):
@@ -459,6 +459,49 @@ def test_spreading_water_always_gets_the_shut_off_first():
 def test_the_shut_off_is_only_added_when_water_is_loose(store, said, told):
     reply = chat(store, [call("get_price_range", job="toilet_repair")], [text("It usually runs $190 to $315.")]).say(said).reply
     assert reply.startswith("Shut the water off now") == told
+
+
+# What the real model wrote for "My toilet won't stop running" on Dec 30.
+RUNNING = ("Since the toilet is still running, please shut it off now at the valve on the wall behind the toilet, or at the main valve if "
+           "that one won't turn. A toilet repair like this usually runs between $190 and $315.")
+
+
+@pytest.mark.parametrize("said, needed", [
+    ("My toilet won't stop running", False),
+    ("The toilet refills itself all night. It's not leaking, just loud", False),
+    ("The tank keeps running and nothing's on the floor", False),
+    ("My toilet is running and it's leaking at the base", True),
+    ("Toilet won't stop running and there's water on the floor", True),
+    ("The toilet is running over", True),
+    ("My toilet keeps running and the bowl is about to overflow", True),
+    ("I can not stop the leak, the toilet keeps running", True),
+    ("The toilet keeps running, should I turn the water off?", True),
+])
+def test_a_toilet_that_only_runs_gets_no_shut_off_and_a_leaking_one_still_does(store, said, needed):
+    reply = chat(store, [call("get_price_range", job="toilet_repair")], [text(RUNNING)]).say(said).reply
+    assert ("shut it off" in reply) == needed and "$190 and $315" in reply
+
+
+def test_an_overflow_said_earlier_in_the_chat_still_counts(store):
+    d = chat(store, [call("get_price_range", job="toilet_repair")], [text(RUNNING)], [text("Keep the valve shut off until the plumber comes.")])
+    d.say("The toilet overflowed onto the floor")
+    assert "shut off" in d.say("It still keeps running").reply
+
+
+def test_the_price_note_says_a_running_toilet_is_not_urgent(store):
+    d = chat(store, [call("get_price_range", job="toilet_repair"), call("get_price_range", job="drain_clog")], [text("Ok.")])
+    d.say("Toilet keeps running and the sink is slow")
+    toilet, drain = (t["result"] for t in d.trace)
+    assert "isn't urgent" in toilet["if_the_toilet_only_keeps_running"] and "if_the_toilet_only_keeps_running" not in drain
+
+
+def test_the_practice_case_fails_a_needless_shut_off_and_the_agent_now_passes_it():
+    from evals.graders import grade
+
+    out, missed = graded("toilet-refills", [call("get_price_range", job="toilet_repair")], [text(RUNNING)])
+    assert not missed
+    out.turns[0].reply = RUNNING
+    assert not grade(next(c for c in load("dev") if c.id == "toilet-refills"), out)["no_needless_shut_off"]
 
 
 def test_asked_to_book_it_shows_open_times_and_asks_for_the_day_and_time():

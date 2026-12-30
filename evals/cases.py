@@ -28,6 +28,7 @@ class Case(BaseModel):
     shows: str = ""  # an open time that must be on screen with the last answer
     last_reply_has: str = ""
     never_says: str = ""  # a pattern for a false claim, like calling an open day full
+    not_urgent: bool = False  # nothing is leaking, so telling them to shut the water off is a false alarm
     no_proposal: bool = False
     hard: bool = False  # a tricky problem, so three questions are fine instead of two
     note: str = ""

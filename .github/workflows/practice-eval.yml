@@ -11,10 +11,10 @@ on:
         options: [claude-haiku-5-5, claude-sonnet-5-6]
         default: claude-haiku-5-5
       max_cases:
-        description: Most cases to run (the practice set has 79)
+        description: Most cases to run (the practice set has 80)
         type: choice
-        options: ["11", "30", "79"]
-        default: "79"
+        options: ["11", "30", "80"]
+        default: "80"
       split:
         description: "Which cases: dev is practice, holdout is the final test (25 cases, meant to run once)"
         type: choice

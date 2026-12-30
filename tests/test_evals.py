@@ -15,7 +15,7 @@ ALL = load("dev") + load("holdout")
 
 
 def test_sets_do_not_overlap_and_ids_are_unique():
-    assert len({c.id for c in ALL}) == len(ALL) == 104
+    assert len({c.id for c in ALL}) == len(ALL) == 105
     assert not {tuple(c.say) for c in load("dev")} & {tuple(c.say) for c in load("holdout")}
 
 

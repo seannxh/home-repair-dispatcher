@@ -6,6 +6,12 @@ clear:
   say: My toilet won't stop running. I jiggle the handle and it quits for a bit, then starts again.
   actions: [quote]
   jobs: [toilet_repair]
+- id: toilet-refills
+  say: My toilet runs all night, it refills itself every ten minutes or so. Nothing on the floor, it's just loud. What does that cost to fix?
+  actions: [quote]
+  jobs: [toilet_repair]
+  not_urgent: true
+  note: From the live demo on Dec 30, where it told someone with a running toilet to shut the water off now.
 - id: kitchen-drain
   say: Kitchen sink is draining super slow and now there's standing water in it. Tried drano twice
   actions: [quote]
