@@ -259,3 +259,53 @@ def test_only_a_real_practice_run_can_be_published():
     for row in ({"split": "holdout", "model": "claude-haiku-5-5"}, {"split": "dev", "model": "oracle"}):
         with pytest.raises(SystemExit):
             build([row], "2026-12-28", "x", {})
+
+
+@pytest.fixture
+def demo(monkeypatch, tmp_path):
+    import app.api as api
+
+    (tmp_path / "index.html").write_text("page")
+    monkeypatch.setattr(api, "WEB", tmp_path)
+    monkeypatch.setenv("PUBLIC_DEMO", "1")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "made-up-key")
+    return api.from_env
+
+
+def test_the_public_demo_never_touches_the_paid_ai_even_with_a_key(demo, monkeypatch):
+    import anthropic
+
+    def never(*_, **__):
+        raise AssertionError("the demo reached for the paid AI")
+
+    monkeypatch.setattr(anthropic, "Anthropic", never)
+    web, chat = begin(demo())
+    assert web.get("/api/health").json() == {"ok": True, "practice": True, "demo": True}
+    assert say(web, chat, "My toilet keeps running").json()["action"] == "quote"
+
+
+def test_demo_visitors_cannot_see_or_use_up_each_others_times(demo):
+    app = demo()
+    books, chat = begin(app)
+    say(books, chat, "My toilet keeps running")
+    first = say(books, chat, "soonest please").json()["times"][0]
+    visit = say(books, chat, f"{first['starts'][0]} with {first['pro']}").json()["visits"][0]
+    assert confirm(books, chat, visit["id"]).json()["status"] == "booked"
+
+    other, theirs = begin(app)
+    say(other, theirs, "My toilet keeps running")
+    again = say(other, theirs, "soonest please").json()
+    assert again["times"][0] == first and again["visits"] == []
+    assert say(other, chat, "hi").status_code == 404 and confirm(other, chat, visit["id"]).status_code == 404
+
+
+def test_the_demo_forgets_old_chats_and_caps_how_many_it_holds(demo, monkeypatch):
+    import app.api as api
+
+    monkeypatch.setattr(api, "MOST_DEMO_CHATS", 2)
+    app = demo()
+    chats = [begin(app) for _ in range(3)]
+    assert [say(web, chat, "hi").status_code for web, chat in chats] == [404, 200, 200]
+    monkeypatch.setattr(api, "DEMO_MINUTES", -1)
+    chats[2][0].get("/api/health")
+    assert say(*chats[2], "hi").status_code == 404

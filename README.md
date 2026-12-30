@@ -69,6 +69,17 @@ Next to the chat, a panel shows each step the agent takes as it happens. Each st
 
 While working on the page, run `npm run dev` in `web/` next to the server.
 
+## Put up a public demo
+
+Set `PUBLIC_DEMO=1`. The app then gives canned answers only and ignores any Claude key, so visitors can't spend money. Each chat gets its own made-up plumbers, and chats are forgotten after 30 minutes without use. Build the page first, then start it on the host's port:
+
+```
+pip install -r requirements.txt && cd web && npm ci --include=dev && npm run build
+python -m uvicorn app.api:from_env --factory --host 0.0.0.0 --port $PORT --no-access-log
+```
+
+`/api/health` is the health check. Set `COOKIE_SECURE=1` on an https site.
+
 ## Where things are
 
 | File | What it does |
