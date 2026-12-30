@@ -2,6 +2,7 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import { type Price, type Step, type Times, type Visit, confirmVisit, sendMessage, startChat } from "./api";
 import { PlumberCards } from "./PlumberCards";
 import { type Turn, StepsPanel } from "./StepsPanel";
+import { Waiting } from "./Waiting";
 
 type Line = { from: "you" | "agent" | "error"; text: string; danger?: boolean; prices?: Price[]; times?: Times[] };
 
@@ -125,7 +126,7 @@ export function Chat() {
             )}
           </article>
         ))}
-        {busy && <p className="working">{doing ?? "Reading your message"}</p>}
+        {busy && <Waiting text={doing ?? "Reading your message"} />}
         {visits.map((visit) => (
           <article key={visit.id} className={`visit ${visit.status}`}>
             <h2>{visit.status === "booked" ? "Your visit is booked" : "Held for you, not booked yet"}</h2>
@@ -144,6 +145,7 @@ export function Chat() {
                 {confirming === visit.id ? "Booking" : "Confirm visit"}
               </button>
             )}
+            {confirming === visit.id && <Waiting text="Booking your visit" />}
           </article>
         ))}
         <div ref={end} />

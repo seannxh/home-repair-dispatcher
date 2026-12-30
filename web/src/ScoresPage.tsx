@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Scores, getScores } from "./api";
+import { Waiting } from "./Waiting";
 
 const percent = (passed: number, total: number) => Math.round((100 * passed) / total);
 const longDate = (date: string) =>
@@ -15,7 +16,7 @@ export function ScoresPage() {
   }, []);
 
   if (problem) return <main className="scores"><p>{problem}</p></main>;
-  if (!runs) return <main className="scores"><p>Loading the scores</p></main>;
+  if (!runs) return <main className="scores"><Waiting big text="Getting the scores" /></main>;
   if (!runs.length) return <main className="scores"><p>No real run has been saved yet.</p></main>;
   const [run, ...earlier] = runs;
 
