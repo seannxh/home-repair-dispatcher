@@ -504,6 +504,22 @@ def test_the_practice_case_fails_a_needless_shut_off_and_the_agent_now_passes_it
     assert not grade(next(c for c in load("dev") if c.id == "toilet-refills"), out)["no_needless_shut_off"]
 
 
+@pytest.mark.parametrize("wrote, sent", [
+    # What the real model wrote in the final test on Dec 30.
+    ("I can help with that. What's the plumbing problem? For example, is a toilet or drain clogged, is a pipe or faucet leaking, or is "
+     "the water heater acting up? Is any water running or spreading right now?",
+     "I can help with that. Is a toilet or drain clogged, is a pipe or faucet leaking, or is the water heater acting up? "
+     "Is any water running or spreading right now?"),
+    ("Which room is it in? How old is it? Is water leaking right now?", "Which room is it in? Is water leaking right now?"),
+    ("Is it one light? Which room? Do you see sparks? Tell me right away if you do.", "Is it one light? Do you see sparks? Tell me right away if you do."),
+    ("What's it doing? For example, is it dripping or stuck?", "What's it doing? For example, is it dripping or stuck?"),
+    ("Is it slow, or fully clogged?", "Is it slow, or fully clogged?"),
+])
+def test_one_message_never_asks_more_than_two_things(store, wrote, sent):
+    turn = chat(store, [text(wrote)]).say("I need a plumber. How much?")
+    assert (turn.action, turn.reply) == ("ask", sent)
+
+
 def test_asked_to_book_it_shows_open_times_and_asks_for_the_day_and_time():
     out, missed = graded("developer", [call("get_price_range", job="toilet_repair")], [text(RUNS)])
     assert not missed and out.shown_times and out.turns[0].reply.endswith("$315. Which day and time work for you?")

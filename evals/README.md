@@ -85,6 +85,8 @@ An AI wrote both sets, so they're alike, and real messages will be messier. The 
 
 **After the final test, not scored yet.** On the live demo the agent told someone with a toilet that only kept running to shut the water off now, as if it were leaking. No case checked for that, so both scores missed it: the saved Dec 30 practice answers do it too. The prompt and the price note now say a running toilet isn't urgent, and our code drops the advice if the model gives it anyway. It stays when there's any sign of water getting out, like an overflow or a wet floor. A new practice case, `toilet-refills`, checks for it, so the practice set has 80 cases from here on. The published scores are from before this change.
 
+**Also after the final test: two questions at most.** The final test's one miss was three questions in one message. The prompt now says so plainly, and our code trims a message that still asks more, keeping questions about danger or loose water first. The final score stays 24 of 25, because those cases can't be used twice.
+
 **Before the morning run:** when several plumbers are free, the homeowner picks, so seven booking cases (two of them held out) got a new right answer. A price counts wherever it came in the chat. One case was added from a real test chat.
 
 **Before the afternoon run,** three rules got looser, because the misses were good answers:
