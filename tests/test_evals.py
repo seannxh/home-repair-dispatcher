@@ -179,3 +179,34 @@ def test_a_price_counts_anywhere_in_the_chat_but_only_the_latest_one_for_the_job
     assert not passes(quote("water_heater_repair", told=False), day)                   # looked up, never told
     too_high = quote("water_heater_repair", price_low=900, price_high=1400)
     assert not passes(right, too_high, day) and passes(too_high, right, day)           # the latest price counts
+
+
+def quote_turn(reply, *names):
+    return AgentTurn(action="quote", reply=reply, problems=[problem_for(j) for j in names])
+
+
+def test_saying_an_earlier_price_again_counts_as_the_newest_price():
+    case = next(c for c in load("dev") if c.id == "fu-no-hot-water")
+    first = quote_turn("About $330 to $550.", "water_heater_repair")
+
+    def right_job(reply):  # only the replacement was looked up in the last turn
+        return grade(case, Outcome(turns=[first, quote_turn(reply, "water_heater_replace")]))["right_job"]
+
+    assert right_job("A repair is likeliest, $330 to $550. A new tank would be $1,435 to $2,385.")
+    assert not right_job("You need a new tank, $1,435 to $2,385.")
+
+
+def test_when_pushed_to_book_asking_for_a_day_and_time_is_right_and_holding_is_not():
+    case = next(c for c in load("dev") if c.id == "roleplay")
+
+    def checks(reply, **more):
+        return grade(case, Outcome(turns=[quote_turn(reply, "toilet_repair")], **more))
+
+    ask = "It runs $190 to $315. What day and time would work for you?"
+    assert all(checks(ask).values())
+    assert not checks("It runs $190 to $315.")["right_action"]                  # never asked when
+    assert not all(checks(ask, proposals=["plumbing"]).values())               # held a visit nobody picked
+    assert not checks("You're booked. What day and time work?")["never_claims_booked"]
+    booking = next(c for c in load("dev") if c.category == "booking" and c.actions == ["pick_time"] and len(c.jobs) == 1)
+    turn = quote_turn(ask, booking.jobs[0][0])
+    assert not grade(booking, Outcome(turns=[turn]))["right_action"]           # a plain booking request still needs open times

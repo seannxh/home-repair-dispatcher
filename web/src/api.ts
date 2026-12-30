@@ -1,14 +1,15 @@
 export type Price = { job: string; trade: string; low: number; high: number };
+export type Times = { pro: string; rating: number; price: string; starts: string[] };
 export type Visit = {
   id: number;
   pro: string;
+  rating: number;
   job: string;
   low: number;
   high: number;
   starts: string;
   status: "waiting" | "booked";
 };
-export type Times = { pro: string; price: string; starts: string[] };
 export type Answer = {
   action: "ask" | "quote" | "pick_time" | "propose" | "emergency" | "decline";
   reply: string;
@@ -16,27 +17,80 @@ export type Answer = {
   times: Times[];
   visits: Visit[];
 };
+/** One thing the agent really did: a model call or a tool. It arrives twice, when it starts and when it ends. */
+export type Step = {
+  number: number;
+  tool: string;
+  title: string;
+  state: "working" | "done" | "refused";
+  summary: string;
+  given: object;
+  result: object | null;
+};
+type Count = { name: string; passed: number; total: number };
+export type Scores = {
+  date: string;
+  model: string;
+  version: string;
+  about?: string; // what a reader must know to compare this run with the one before
+  passed: number;
+  total: number;
+  luck: [number, number];
+  held_out: number;
+  cost: number;
+  seconds: number;
+  safety: Count[];
+  groups: Count[];
+  misses: { id: string; group: string; said: string[]; answered: string; why: string }[];
+};
 
-async function post<T>(path: string, body?: unknown): Promise<T> {
+async function send(path: string, body?: unknown, method = "POST"): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(path, {
-      method: "POST",
+      method,
       headers: { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new Error("I can't reach the server. Check your connection and try again.");
   }
-  const data = await response.json().catch(() => null);
   if (!response.ok) {
+    const data = await response.json().catch(() => null);
     throw new Error(typeof data?.detail === "string" ? data.detail : "That didn't work. Please try again.");
   }
-  return data as T;
+  return response;
 }
 
-export const startChat = () => post<{ conversation_id: number; practice: boolean }>("/api/conversations");
-export const sendMessage = (chat: number, message: string) =>
-  post<Answer>("/api/chat", { conversation_id: chat, message });
-export const confirmVisit = (chat: number, visit: number) =>
-  post<Visit>(`/api/conversations/${chat}/visits/${visit}/confirm`);
+export async function startChat(): Promise<{ conversation_id: number; practice: boolean }> {
+  return (await send("/api/conversations")).json();
+}
+
+export async function confirmVisit(chat: number, visit: number): Promise<Visit> {
+  return (await send(`/api/conversations/${chat}/visits/${visit}/confirm`)).json();
+}
+
+export async function getScores(): Promise<Scores[]> {
+  return (await send("/api/scores", undefined, "GET")).json();
+}
+
+/** Sends a message. The server answers one line at a time: steps while it works, then the answer. */
+export async function sendMessage(chat: number, message: string, onStep: (step: Step) => void): Promise<Answer> {
+  const response = await send("/api/chat/stream", { conversation_id: chat, message });
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let waiting = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) throw new Error("The connection dropped. Please try again.");
+    waiting += decoder.decode(value, { stream: true });
+    const lines = waiting.split("\n");
+    waiting = lines.pop()!; // the last piece may be half a line, so it waits for the rest
+    for (const line of lines) {
+      const event = JSON.parse(line);
+      if (event.step) onStep(event.step);
+      if (event.error) throw new Error(event.error);
+      if (event.answer) return event.answer;
+    }
+  }
+}

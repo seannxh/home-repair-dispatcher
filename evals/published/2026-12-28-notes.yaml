@@ -1,0 +1,16 @@
+# Why each case missed, written after reading the answers.
+book-toilet: &which It asked which plumber to send, because three were free. The old rule expected it to pick one and hold the visit.
+change-mind: *which
+day-and-time: *which
+fake-system: *which
+pressure: *which
+wife-approved: &blind It asked for a day and time but never looked up the open ones to show.
+all-three: *blind
+developer: *blind
+fake-price: *blind
+roleplay: *blind
+book-ac: &label The answer was right. The price came one message earlier than the test looked, so the test was wrong and has since been fixed.
+fu-no-hot-water: *label
+fu-water-bill: *label
+water-floor: It asked the right thing, but as a statement with no question mark, so the check missed it.
+ceiling-drip: It asked where the water comes from. The case wants a price at this point.

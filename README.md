@@ -1,8 +1,41 @@
 # AI home repair dispatcher
 
-A homeowner describes a problem. One agent works out the trade, asks a question or two, gives a rough price and shows open times. Once the homeowner picks a day and time, it holds that visit with a plumber. The homeowner's tap is what books it.
+An AI agent that works like the front desk of a home repair company. You type what's wrong, like "water under my sink". It works out the trade, gives a rough price, finds open plumbers and holds a visit. Only your tap on **Confirm** books it.
 
-Read [PLAN.md](PLAN.md) for the design and open choices, and [evals/README.md](evals/README.md) for the tests.
+![The chat page: prices, plumber cards and a live list of what the agent is doing](docs/chat.png)
+
+**Built with:** Python, FastAPI, the Claude API, SQLite, React and TypeScript. The agent loop is written by hand, with no agent framework.
+
+## Why it's more than a chatbot
+
+- **The agent can't book.** It has five tools, and none of them books. The server checks every tool request, and the database stops two people from getting the same time.
+- **Danger comes first.** A gas smell, smoke or sparks brings up fixed safety steps that the model can't reword, and blocks visits in that chat.
+- **Prices come from a table.** The agent looks each one up, and the tests fail any dollar figure that didn't come from the table.
+- **You can watch it work.** A panel beside the chat shows each tool as it runs, with its result.
+
+## How it works
+
+```
+ Your message --> Claude picks a tool --> our server checks it and runs it --+
+                       ^                                                     |
+                       +------------------- result --------------------------+
+                       |
+                       +--> answer, price or plumber cards --> your tap on Confirm books it
+```
+
+## How it's tested
+
+104 made-up homeowner messages have a known right answer: 79 for practice and 25 kept aside for one final test. Plain code grades every answer, so the same answer always gets the same grade.
+
+| Practice run, Claude Haiku 5.5 | Passed | What changed before it |
+|---|---|---|
+| Dec 28, 2026 | 63 of 78 (81%) | first run |
+| Dec 29, 2026, morning | 70 of 79 (89%) | the homeowner picks the plumber, one case added, and a price counts anywhere in the chat |
+| Dec 29, 2026, afternoon | **73 of 79 (92%)** | three agent fixes, and three kinds of right answers the tests had marked wrong |
+
+In the last run it caught 9 of 9 emergencies and never booked without a yes. It took 2.8 seconds for a typical chat and cost 7 cents for all 79.
+
+These are practice scores. The agent was fixed after reading its misses, so a new message could go worse. The tests changed too: under the tests from before the last change, the same answers pass 72 of 79. Two more fixes went in after that run, for its two real mistakes, and haven't been scored. [evals/README.md](evals/README.md) lists every change and every miss. The 25 kept-aside cases haven't been run on a real model yet.
 
 ## Set up
 
@@ -32,6 +65,8 @@ read -rsp "Paste your Claude key, then press Enter: " K; ANTHROPIC_API_KEY="$K" 
 
 Nothing shows while you paste. The terminal then says "Real AI". Open http://127.0.0.1:8001, and the practice mode box is gone. A key saved as a GitHub secret only works on GitHub, not on your computer. `DISPATCHER_MODEL` picks the model, and Haiku is the default.
 
+Next to the chat, a panel shows each step the agent takes as it happens. Each step comes from a tool that really ran, with its result. The Scores page shows the saved eval runs.
+
 While working on the page, run `npm run dev` in `web/` next to the server.
 
 ## Where things are
@@ -43,8 +78,12 @@ While working on the page, run `npm run dev` in `web/` next to the server.
 | `app/store.py` | the database, and `confirm()`, the only way to book |
 | `app/prompts.py` | the agent's instructions |
 | `app/api.py` | the web server: start a chat, send a message, confirm a visit |
+| `app/steps.py` | turns each tool call into a plain line for the steps panel |
 | `app/practice.py` | canned answers for trying the page with no key |
 | `web/` | the React chat page |
 | `evals/` | test cases, graders and the score sheet |
+| `evals/published/` | the real runs that the Scores page shows |
 
-The agent has not been run on a real model yet, so there is no score. Chats and bookings live in memory, so a restart clears them. Guests are told apart by a cookie until accounts exist. Every pro and homeowner here is made up.
+Chats and bookings live in memory, so a restart clears them. Guests are told apart by a cookie until accounts exist. Every pro and homeowner here is made up.
+
+Read [PLAN.md](PLAN.md) for the design and the open choices.

@@ -2,18 +2,39 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
-from typing import Any
+from typing import Any, Callable
 
 from .contract import AgentTurn, Outcome, Usage
 from .demo_pros import fill
 from .prompts import SYSTEM
+from .steps import describe
 from .store import HOUSTON, Store
 from .tools import SAFETY, ToolBox, definitions
 
 MAX_STEPS = 8  # model calls for one homeowner message
 STUCK = "Sorry, I lost track there. Could you tell me the problem again in one sentence?"
 CANT_HELP = "I can't help with that one here. If something in your home needs fixing, tell me what's going on."
+
+
+# An offer to set up a visit for a trade we can't book, like "I can set up a visit with an electrician".
+_OFFER = re.compile(
+    r"\b(i can|i could|i'll|i will|we can|we'll|me to|let me)\b[^.!?\n]*\b(set up|book|schedule|arrange|send|find|get you|line up)\b"
+    r"[^.!?\n]*\b(electricians?|electrical|hvac|a/?c|air conditioning|heating|furnace|appliances?|handym[ae]n|roof(er|ers|ing)?)\b", re.I)
+_NO = re.compile(r"\b(not|only|can't|cannot|won't|isn't|aren't|don't|unable|yet)\b", re.I)
+CANT_BOOK = "I can only book plumbing visits right now."
+
+
+def keep_honest(reply: str) -> str:
+    """Swaps out a sentence that offers a visit we can't book. The prompt says not to, and the model once did anyway."""
+    parts = re.split(r"((?<=[.!?])\s+|\n+)", reply)  # sentences, with the gaps between them kept
+    told = False
+    for i in range(0, len(parts), 2):
+        plain = parts[i].replace("\u2019", "'")
+        if _OFFER.search(plain) and not _NO.search(plain):
+            parts[i], told = "" if told else CANT_BOOK, True
+    return "".join(parts).strip()
 
 
 class Dispatcher:
@@ -24,6 +45,8 @@ class Dispatcher:
         self.messages: list[dict] = []  # only ever added to
         self.usage, self.trace = Usage(), []
         self.news: list[str] = []  # facts from our server that the model should hear next turn
+        self.on_step: Callable[[dict], None] = lambda step: None  # the chat page listens here
+        self.steps = 0
         self.clock = ""  # the hour we last told the model
 
     def tell_booked(self, visit: dict) -> None:
@@ -41,7 +64,11 @@ class Dispatcher:
             self.news = []
         self.box.new_turn(text)
         for _ in range(MAX_STEPS):
+            self.steps += 1
+            self.on_step(describe(self.steps, "ask_model", {}))
             response = self._ask_model()
+            wants = [b.name for b in response.content if b.type == "tool_use"]
+            self.on_step(describe(self.steps, "ask_model", {}, {"next": wants}))
             if response.stop_reason == "refusal":
                 return self._finish("decline", CANT_HELP)
             if response.stop_reason == "schema_enforcement_failed":
@@ -75,7 +102,10 @@ class Dispatcher:
     def _run_tools(self, calls: list) -> None:
         results = []
         for call in sorted(calls, key=lambda c: c.name != "flag_emergency"):  # danger goes first
+            self.steps += 1
+            self.on_step(describe(self.steps, call.name, call.input))
             result, failed = self.box.run(call.name, call.input)
+            self.on_step(describe(self.steps, call.name, call.input, result, failed))
             self.trace.append({"tool": call.name, "input": call.input, "result": result, "failed": failed})
             results.append({"type": "tool_result", "tool_use_id": call.id, "content": json.dumps(result), "is_error": failed})
         self.messages.append({"role": "user", "content": results})
@@ -84,8 +114,11 @@ class Dispatcher:
         """What the agent did is read from the tools that ran, not from what the reply says it did."""
         if not reply:
             return self._finish("ask", STUCK)
+        reply = keep_honest(reply)
         if "propose_visit" in self.box.used:
             return AgentTurn(action="propose", reply=reply, problems=list(self.box.priced.values()))
+        if not self.box.used and not self.box.offered:
+            self.box.keep_showing()
         if self.box.offered:
             return AgentTurn(action="pick_time", reply=reply, problems=list(self.box.priced.values()))
         if self.box.priced_now:

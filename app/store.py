@@ -109,6 +109,13 @@ class Store:
         return [pro for _, pro in found]
 
     @_one_at_a_time
+    def still_open(self, slot_ids: list[int]) -> set[int]:
+        """Which of these times nobody has booked and haven't passed."""
+        marks = ",".join("?" * len(slot_ids))
+        rows = self.db.execute(f"SELECT id, starts_at FROM slots WHERE id IN ({marks}) AND id NOT IN (SELECT slot_id FROM bookings)", slot_ids)
+        return {row["id"] for row in rows if datetime.fromisoformat(row["starts_at"]) > self.now()}
+
+    @_one_at_a_time
     def propose(self, conversation_id: int, job: str, slot_id: int) -> dict:
         """Hold a visit until the homeowner says yes. Holding is not booking."""
         chat = self.db.execute("SELECT emergency FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
@@ -167,11 +174,11 @@ class Store:
     def visits(self, conversation_id: int) -> list[dict]:
         """Held and booked visits in this chat, with what the homeowner needs to decide."""
         rows = self.db.execute(
-            "SELECT p.id, p.job, p.low, p.high, p.status, s.starts_at, u.name FROM proposals p "
-            "JOIN slots s ON s.id = p.slot_id JOIN users u ON u.id = s.pro_id "
+            "SELECT p.id, p.job, p.low, p.high, p.status, s.starts_at, u.name, r.rating FROM proposals p "
+            "JOIN slots s ON s.id = p.slot_id JOIN users u ON u.id = s.pro_id JOIN pros r ON r.user_id = s.pro_id "
             "WHERE p.conversation_id = ? AND p.status != 'replaced' AND (p.status = 'booked' OR p.expires_at > ?) ORDER BY p.id",
             (conversation_id, self.now().isoformat()))
-        return [{"id": r["id"], "pro": r["name"], "job": jobs()[r["job"]]["label"], "low": r["low"], "high": r["high"],
+        return [{"id": r["id"], "pro": r["name"], "rating": r["rating"], "job": jobs()[r["job"]]["label"], "low": r["low"], "high": r["high"],
                  "starts": _nice(datetime.fromisoformat(r["starts_at"])), "status": r["status"]} for r in rows]
 
     @_one_at_a_time

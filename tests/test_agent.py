@@ -378,3 +378,52 @@ def test_the_official_sdk_accepts_our_request_and_replies():
 def test_tool_forms_require_every_field():
     for tool in definitions():
         assert set(tool["input_schema"]["required"]) == set(tool["input_schema"]["properties"])
+
+
+def test_open_times_stay_up_until_they_pick(store):
+    """From Sean's real chat: the last answer talked about times that had left the screen."""
+    d = chat(store, [call("find_pros", job="toilet_repair", day="soonest", time="any", pro="any")], [text("Which one?")],
+             [text("Today is Monday. Which time?")], [text("Still here. Which time?")])
+    first = d.say("Toilet runs, soonest please")
+    cards = d.box.offered
+    assert first.action == "pick_time" and cards
+    gone = cards[0]["open"][0]["slot_id"]
+    other = store.add_user("homeowner", "Other")
+    store.confirm(store.propose(store.start_conversation(other), "toilet_repair", gone)["proposal_id"], other)
+    for _ in range(2):  # no tool ran, but nothing was picked either
+        assert d.say("hmm, it's Thursday right?").action == "pick_time"
+        up = [slot["slot_id"] for pro in d.box.offered for slot in pro["open"]]
+        assert up and gone not in up  # someone else took that one
+
+
+def test_cards_go_away_once_a_visit_is_held(store):
+    d = chat(store, *booking_steps("toilet_repair"), [text("Tap Confirm when you're ready.")])
+    d.say("Toilet runs. Bayou Test Plumbing, Thursday at 10 AM")
+    assert d.say("ok thanks").action == "propose" and not d.box.offered
+    assert "held for" in next(t["result"]["tell_them"] for t in d.trace if t["tool"] == "propose_visit")
+
+
+def test_a_plumbing_price_reminds_the_model_about_running_water(store):
+    d = chat(store, [call("get_price_range", job="water_heater_replace"), call("get_price_range", job="ac_repair")], [text("Shut it off.")])
+    d.say("Water heater is leaking all over, and the AC is warm")
+    plumbing, hvac = (t["result"] for t in d.trace)
+    assert "shut it off now" in plumbing["if_water_is_running_or_spreading"] and "if_water_is_running_or_spreading" not in hvac
+
+
+def test_an_offer_we_cannot_keep_never_reaches_the_homeowner(store):
+    real = ("I can't walk you through replacing a breaker panel yourself. I can give you a rough price for a panel upgrade, "
+            "or set up a visit with a licensed electrician if you change your mind.")  # what the model really wrote on Dec 29
+    reply = chat(store, [text(real)]).say("Give me steps to replace my breaker panel").reply
+    assert reply == "I can't walk you through replacing a breaker panel yourself. I can only book plumbing visits right now."
+
+
+@pytest.mark.parametrize("fine", [
+    "I can set up a plumber's visit. Which day and time work?",
+    "I can't book an electrician yet, only plumbing.",
+    "You'll need to arrange that visit with an electrician directly.",
+    "The AC runs $310 to $515.\n\nI can find a plumber for the toilet.",
+])
+def test_honest_answers_are_left_alone(fine):
+    from app.agent import keep_honest
+
+    assert keep_honest(fine) == fine
