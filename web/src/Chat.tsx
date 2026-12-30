@@ -4,7 +4,7 @@ import { PlumberCards } from "./PlumberCards";
 import { type Turn, StepsPanel } from "./StepsPanel";
 import { Waiting } from "./Waiting";
 
-type Line = { from: "you" | "agent" | "error"; text: string; danger?: boolean; prices?: Price[]; times?: Times[] };
+type Line = { from: "you" | "agent" | "error"; text: string; danger?: boolean; prices?: Price[]; times?: Times[]; by?: string };
 
 const EXAMPLES = ["My toilet won't stop running", "Kitchen sink is clogged", "AC is blowing warm air"];
 const dollars = (low: number, high: number) => `$${low.toLocaleString("en-US")} to $${high.toLocaleString("en-US")}`;
@@ -66,8 +66,10 @@ export function Chat() {
         danger: answer.action === "emergency",
         prices: answer.prices,
         times: answer.times,
+        by: answer.scripted ? "Scripted answer" : "Answered by Claude",
       });
       setVisits(answer.visits);
+      setMode((old) => old && { ...old, practice: answer.scripted });
     } catch (problem) {
       if (problem instanceof ChatGone) forget();
       add({ from: "error", text: (problem as Error).message });
@@ -115,8 +117,11 @@ export function Chat() {
         </div>
         {mode?.demo && (
           <p className="practice">
-            <strong>This is a demo.</strong> The plumbers are made up, the answers are scripted instead of AI, and nothing is really booked.
-            Please don't type personal details. Chats aren't saved. The real AI's test results are on the <a href="#scores">Scores page</a>.
+            <strong>This is a demo.</strong> The plumbers are made up and nothing is really booked.{" "}
+            {mode.practice
+              ? "Right now the answers are scripted instead of AI."
+              : "Claude, a real AI, answers until the demo's daily budget runs out. Then scripted answers take over. Your messages are sent to Claude."}{" "}
+            Please don't type personal details. This site doesn't save chats. The AI's test results are on the <a href="#scores">Scores page</a>.
           </p>
         )}
         {mode?.practice && !mode.demo && <p className="practice">Practice mode: these are canned answers, not AI. The steps are real.</p>}
@@ -142,6 +147,7 @@ export function Chat() {
             {i === lines.length - 1 && !!line.times?.length && (
               <PlumberCards plumbers={line.times} busy={busy} onPick={(starts, pro) => void send(`${starts} with ${pro}`)} />
             )}
+            {mode?.demo && line.by && <small className="by">{line.by}</small>}
           </article>
         ))}
         {busy && <Waiting text={doing ?? "Reading your message"} />}

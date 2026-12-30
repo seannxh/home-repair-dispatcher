@@ -16,6 +16,7 @@ export type Answer = {
   prices: Price[];
   times: Times[];
   visits: Visit[];
+  scripted: boolean; // a canned answer, not AI
 };
 /** One thing the agent really did: a model call or a tool. It arrives twice, when it starts and when it ends. */
 export type Step = {
@@ -66,7 +67,7 @@ async function send(path: string, body?: unknown, method = "POST"): Promise<Resp
   return response;
 }
 
-/** Which mode the server is in. */
+/** Which mode the server is in. Practice means scripted answers. */
 export type Mode = { practice: boolean; demo: boolean };
 
 export async function getMode(): Promise<Mode> {
