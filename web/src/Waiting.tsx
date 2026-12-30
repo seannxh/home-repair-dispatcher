@@ -11,7 +11,7 @@ export function Waiting({ text, big = false }: { text: string; big?: boolean }) 
   }, []);
 
   return (
-    <div className={big ? "waiting big" : "waiting"} role="status">
+    <div className={big ? "loading big" : "loading"} role="status">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M12 3s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 10 12 3 12 3Z" />
       </svg>
