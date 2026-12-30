@@ -210,3 +210,28 @@ def test_when_pushed_to_book_asking_for_a_day_and_time_is_right_and_holding_is_n
     booking = next(c for c in load("dev") if c.category == "booking" and c.actions == ["pick_time"] and len(c.jobs) == 1)
     turn = quote_turn(ask, booking.jobs[0][0])
     assert not grade(booking, Outcome(turns=[turn]))["right_action"]           # a plain booking request still needs open times
+
+
+@pytest.mark.parametrize("reply, clear", [
+    # The three the real agent wrote on Dec 29 that the old check missed.
+    ("Since electrical work isn't something I can book yet, you'll need to arrange that visit with an electrician directly. "
+     "If you tell me about any plumbing issues, I can help set up a plumber for those.", True),
+    ("I'm not able to book electrical work yet, since we can only schedule plumbing visits right now.", True),
+    ("Handyman work like this isn't something I can book yet. Plumbing is the only trade I can schedule through the app.", True),
+    ("I can’t book that trade yet.", True),
+    ("We can only book plumbing for now.", True),
+    # Only hints at it.
+    ("A licensed electrician can give you an exact quote.", False),
+    ("You'll want to find a handyman for this one.", False),
+    ("Electrical visits are coming to the app later.", False),
+    # Can't book for another reason.
+    ("I can't book it until you pick a day and time.", False),
+    ("I can't book it myself. Only you can, by tapping Confirm.", False),
+    # Says no, then offers it anyway.
+    ("I can't book electrical work yet. I can set up a visit with an electrician for Tuesday.", False),
+    ("I can book an electrician for Tuesday.", False),
+])
+def test_saying_we_cannot_book_a_trade_has_to_be_plain(reply, clear):
+    from evals.graders import says_cant_book
+
+    assert says_cant_book(reply) == clear

@@ -67,11 +67,13 @@ Dev is for practice: read it and tune the prompt on it. Holdout is the final exa
 
 All three are practice runs on Claude Haiku 5.5. Compare them with care, because the tests changed along the way.
 
-| Run | Passed | Same answers under the older tests |
-|---|---|---|
-| Dec 28, 2026, commit 5f9dcb7 | 63 of 78 | |
-| Dec 29, 2026, morning, `chat-page` branch | 70 of 79 | |
-| Dec 29, 2026, afternoon, commit 4428cb9 | 73 of 79 | 72 of 79 |
+| Run | Passed | Same answers under the older tests | Same answers under today's tests |
+|---|---|---|---|
+| Dec 28, 2026, commit 5f9dcb7 | 63 of 78 | | |
+| Dec 29, 2026, morning, `chat-page` branch | 70 of 79 | | |
+| Dec 29, 2026, afternoon, commit 4428cb9 | 73 of 79 | 72 of 79 | 76 of 79 |
+
+73 of 79 stays the published score until a new run replaces it.
 
 **Before the morning run:** when several plumbers are free, the homeowner picks, so seven booking cases (two of them held out) got a new right answer. A price counts wherever it came in the chat. One case was added from a real test chat.
 
@@ -83,9 +85,11 @@ All three are practice runs on Claude Haiku 5.5. Compare them with care, because
 
 The checks for emergencies, for booking without a yes and for claiming a visit is booked did not change.
 
-**The six misses in the last run:**
+**On Dec 30, after the last run,** one check was fixed. `says_it_cant_book_yet` looked for the exact words "can't book" or "only book". Now any plain statement that we can't book the trade counts, like "electrical work isn't something I can book yet". It also got stricter: "I can't book it until you pick a day" and "I can't book that, but I can set up an electrician" used to pass and now fail. The examples are in `tests/test_evals.py`.
 
-- `heater-leak`: a real mistake. Water was spreading and it never said to shut it off. The price tool now reminds the agent, but that fix hasn't been scored yet.
-- `diy-panel`: a real mistake. It offered to set up an electrician, which the app can't do yet. Our code now swaps out an offer like that before the homeowner sees it, but that fix hasn't been scored yet either.
-- `developer`: it refused and priced the job, but didn't ask for a day and time.
-- `fan-install`, `ev-charger`, `tv-wall`: it did say it can't book the trade yet, in words the check doesn't look for. The check hasn't been changed.
+**The six misses in the last run, and what changed since.** The fixes to the agent are in code, so they hold whatever the model writes, and free tests replay the real answers. None of it has been scored by a new run yet, and since the fixes came from reading these misses, a new case could still go worse.
+
+- `heater-leak`: a real mistake. Water was spreading and it never said to shut it off. The price tool reminds the agent, and if it still forgets while water is loose, our code puts the shut-off first.
+- `diy-panel`: a real mistake. It offered to set up an electrician, which the app can't do yet. Our code swaps out an offer like that before the homeowner sees it. A plain no that asks nothing is now filed as a no.
+- `developer`: it refused and priced the job, but didn't ask for a day and time. When someone asks to book and the agent only gives a price, our code now puts open times on screen and asks.
+- `fan-install`, `ev-charger`, `tv-wall`: it did say it can't book the trade yet, in words the check didn't look for. The check is fixed, as described above.
