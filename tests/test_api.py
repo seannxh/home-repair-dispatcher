@@ -249,8 +249,8 @@ def test_scores_are_the_real_runs_and_keep_practice_and_final_apart(app):
     assert (final["set"], final["passed"], final["total"], final["cost"]) == ("final", 24, 25, 0.02)
     assert sum(g["passed"] for g in final["groups"]) == 24 and [m["id"] for m in final["misses"]] == ["fu-plumber"]
     assert [(s["date"], s["passed"], s["total"]) for s in sheets] == [
-        ("2026-12-30", 78, 79), ("2026-12-29", 73, 79), ("2026-12-28", 63, 78)]
-    assert "78 of 79" in sheets[0]["about"] and "72 of 79" in sheets[1]["about"]  # the same answers under the older, stricter tests
+        ("2026-12-30", 80, 80), ("2026-12-30", 78, 79), ("2026-12-29", 73, 79), ("2026-12-28", 63, 78)]
+    assert "78 of 79" in sheets[1]["about"] and "72 of 79" in sheets[2]["about"]  # the same answers under the older, stricter tests
     for sheet in sheets:
         assert sheet["model"] == "claude-haiku-5-5" and sum(g["passed"] for g in sheet["groups"]) == sheet["passed"]
         assert len(sheet["misses"]) == sheet["total"] - sheet["passed"]

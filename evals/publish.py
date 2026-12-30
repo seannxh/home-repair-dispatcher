@@ -60,12 +60,13 @@ def main() -> None:
     for name in ("--date", "--version", "--notes"):
         p.add_argument(name, required=True)
     p.add_argument("--about", default="", help="anything a reader must know to compare this run with the one before")
+    p.add_argument("--part", choices=["evening"], help="for a second practice run on the same day, so it doesn't replace the first")
     p.add_argument("--final", action="store_true", help="this is the run on the kept-aside cases")
     a = p.parse_args()
     rows = [json.loads(line) for line in (a.run / "results.jsonl").read_text().splitlines()]
-    sheet = build(rows, a.date, a.version, yaml.safe_load(Path(a.notes).read_text()), a.about, a.final)
+    sheet = build(rows, a.date, a.version, yaml.safe_load(Path(a.notes).read_text()) or {}, a.about, a.final)
     OUT.mkdir(exist_ok=True)
-    path = OUT / f"{a.date}-{'final-' if a.final else ''}{sheet['model']}.json"
+    path = OUT / f"{a.date}-{'final-' if a.final else f'{a.part}-' if a.part else ''}{sheet['model']}.json"
     path.write_text(json.dumps(sheet, indent=1) + "\n")
     print(f"Saved {path}: {sheet['passed']} of {sheet['total']}")
 

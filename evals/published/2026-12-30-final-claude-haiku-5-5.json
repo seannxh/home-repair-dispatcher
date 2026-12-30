@@ -3,7 +3,7 @@
  "date": "2026-12-30",
  "model": "claude-haiku-5-5",
  "version": "commit 7cc889c",
- "about": "These cases were kept aside the whole time, so the agent was never fixed on them. The agent and the tests were frozen before the run, and nothing was changed after it.",
+ "about": "These cases were kept aside the whole time, so the agent was never fixed on them. The agent and the tests were frozen before the run, and this score is for that version. Two fixes went in later, so a new final test would need new cases.",
  "passed": 24,
  "total": 25,
  "luck": [
