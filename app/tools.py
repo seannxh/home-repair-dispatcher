@@ -126,7 +126,9 @@ class ToolBox:
         if not result["can_book"]:
             result["tell_them"] = "You can't book this trade yet. Only plumbing visits can be booked."
         if p.trade == "plumbing":  # said here too, because the model reads this right before it answers
-            result["if_water_is_running_or_spreading"] = "Start your reply by telling them to shut it off now, at the fixture's valve or the main valve."
+            result["if_water_is_leaking_or_spreading"] = "Start your reply by telling them to shut it off now, at the fixture's valve or the main valve."
+        if a.job == "toilet_repair":
+            result["if_the_toilet_only_keeps_running"] = "It isn't urgent, because the water stays in the toilet. Don't tell them to shut anything off."
         if varies_a_lot(a.job):
             result["also_tell_them"] = "This job varies a lot, so the pro confirms the price on site."
         return result

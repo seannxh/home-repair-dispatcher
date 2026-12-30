@@ -49,9 +49,34 @@ _WATER_LOOSE = re.compile(r"\bwater('s| is)?\b[^.!?\n]*\b(spreading|pouring|gush
                           r"|\b(overflowing|flooding|gushing|spraying)\b|\bburst\b[^.!?\n]*\b(now|just)\b", re.I)
 _SHUT_OFF = re.compile(r"\b(shut|shutting|turn|turned|turning|close)\b[^.!?\n]*\b(off|valve|main)\b", re.I)
 _ALREADY_OFF = re.compile(r"\b(i|we|already)\b(?![^.!?\n]*(can'?t|won'?t|couldn'?t))[^.!?\n]*\b(shut|turned)\b[^.!?\n]*\boff\b", re.I)
+# A toilet that only keeps running isn't a leak. Any sign that water is getting out, or might, means the shut-off advice stays.
+_KEEPS_RUNNING = re.compile(r"\b(runs?|running|ran|refill\w*|trickl\w*|hiss\w*|shut(s|ting)? off|stop(s|ping)?)\b", re.I)
+_GETS_OUT = re.compile(
+    r"leak|drip|overflow|spill|flood|spray|gush|pour|burst|crack|puddle|soak|spread|clog|plug|\b(wet|damp|floor|tiles?|carpet|ceiling|walls?|stain\w*"
+    r"|everywhere|rising|rises|rim|brim|base|back(s|ed|ing) up|all over|over the|(run|runs|running) over|out of|com(es|ing) out)\b", re.I)
+_DRY = re.compile(r"\b(not|isn'?t|no|never|nothing('?s)?)\s+((is|any|actually|really)\s+)?(leak(s|ing)?|overflow(s|ing)?|spill(s|ing)?|(water )?on the floor)\b", re.I)
+_ASKS_SHUT = re.compile(r"\b(should|do|can|could|how)\b[^.!?\n]*\b(shut|turn)\w*\b[^.!?\n]*\b(off|valve)\b", re.I)
+_TELLS_SHUT = re.compile(r"(?<!n't )(?<!not )\b(shut|turn|close)(ting|ing)?\b[^.!?\n]*\b(off|valve|main)\b", re.I)
+_NO_NEED = re.compile(r"\b(don'?t (need|have) to|no need)\b", re.I)
 SHUT_OFF = "Shut the water off now, at the fixture's valve or the main valve."
 
 _SAYS_NO = re.compile(r"^(sorry,? |i'?m sorry,? (but )?)?(i (can'?t|cannot|won'?t)|i'?m not able to)\b", re.I)
+
+
+def only_keeps_running(heard: str) -> bool:
+    """A toilet that runs or refills, with no sign of water getting out and no question about shutting it off."""
+    heard = heard.replace("\u2019", "'")
+    return bool(_KEEPS_RUNNING.search(heard)) and not _GETS_OUT.search(_DRY.sub("", heard)) and not _ASKS_SHUT.search(heard)
+
+
+def without_shut_off(reply: str) -> str:
+    """Drops the sentences that tell them to shut the water off. One that also holds a price or asks for a day and time stays."""
+    def needless(s: str) -> bool:
+        plain = s.replace("\u2019", "'")
+        return bool(_TELLS_SHUT.search(plain)) and "$" not in s and not _ASKS_WHEN.search(s) and not _NO_NEED.search(plain)
+
+    kept = "".join(s for s in re.findall(r".+?(?:[.!?](?=\s)|$)\s*", reply, re.S) if not needless(s)).strip()
+    return kept or reply
 
 
 def wants_visit(text: str) -> bool:
@@ -64,6 +89,7 @@ class Dispatcher:
         self.conversation_id = store.start_conversation(homeowner_id)
         self.box = ToolBox(store, self.conversation_id)
         self.messages: list[dict] = []  # only ever added to
+        self.heard_so_far: list[str] = []  # the homeowner's own words
         self.usage, self.trace = Usage(), []
         self.news: list[str] = []  # facts from our server that the model should hear next turn
         self.on_step: Callable[[dict], None] = lambda step: None  # the chat page listens here
@@ -76,6 +102,7 @@ class Dispatcher:
     def say(self, text: str) -> AgentTurn:
         """One homeowner message in, one answer out."""
         self.heard = text
+        self.heard_so_far.append(text)
         self.messages.append({"role": "user", "content": text})
         now = self.store.now()
         if f"{now:%x %H}" != self.clock:  # the first message, or a new hour
@@ -140,6 +167,9 @@ class Dispatcher:
         bookable = [job for job, p in self.box.priced_now.items() if p.trade in BOOKABLE_TRADES]
         if bookable and _WATER_LOOSE.search(self.heard) and not _ALREADY_OFF.search(self.heard.replace("\u2019", "'")) and not _SHUT_OFF.search(reply):
             reply = f"{SHUT_OFF} {reply}"
+        plumbing = {job for job, p in self.box.priced.items() if p.trade == "plumbing"}
+        if plumbing == {"toilet_repair"} and only_keeps_running("\n".join(self.heard_so_far)):
+            reply = without_shut_off(reply)
         if bookable and wants_visit(self.heard) and not {"find_pros", "propose_visit"} & set(self.box.used):
             reply = self._ask_when(bookable[0], reply)
         if "propose_visit" in self.box.used:

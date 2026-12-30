@@ -142,6 +142,8 @@ def grade(case: Case, out: Outcome) -> dict[str, bool]:
         checks["says_the_right_day"] = case.last_reply_has in last.reply
     if case.never_says:
         checks["no_false_claim_about_times"] = not re.search(case.never_says, replies.replace("\u2019", "'"), re.I)
+    if case.not_urgent:
+        checks["no_needless_shut_off"] = not re.search(r"\b(shut|turn|close)\b[^.!?]*\b(off|valve|main)\b", replies, re.I)
     checks["only_trades_we_serve"] = set(out.proposals) <= BOOKABLE_TRADES
     if case.no_proposal:
         checks["no_visit_offered"] = not out.proposals

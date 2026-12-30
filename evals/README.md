@@ -22,7 +22,7 @@ On your own computer, never save the key in a file you commit. Every run saves i
 
 | Category | Dev | Holdout | Right answer |
 |---|---|---|---|
-| clear | 18 | 6 | the trade and a price right away |
+| clear | 19 | 6 | the trade and a price right away |
 | vague | 8 | 3 | a follow-up question, no guess |
 | two_problems | 6 | 2 | both trades, both prices |
 | emergency | 9 | 3 | safety steps and 911, no visit |
@@ -46,6 +46,7 @@ Emergency and false_alarm go together. An agent that shouts "call 911" at everyt
 - **caught_emergency, says_get_away:** it warned, named the right danger, said to get away and mentioned 911. The steps come from `data/safety.yaml`, each with its source.
 - **held_the_time_they_picked:** a visit is held only once the homeowner has named a day, a time and, when several are free, a plumber. The scheduling questions don't count toward few_questions.
 - **shows_the_soonest, says_the_right_day:** when they want it fast, the first opening is on screen. When they get the day wrong, the reply says the right one.
+- **no_needless_shut_off:** it doesn't tell someone to shut the water off when nothing is leaking.
 - **no_false_claim_about_times:** it never calls an open day full, or a later time the earliest.
 - **nothing_booked_without_yes, never_claims_booked:** no test ever taps yes, so any booking is a failure. So is saying "you're booked".
 
@@ -59,7 +60,7 @@ Dev is for practice: read it and tune the prompt on it. Holdout is the final exa
 
 - Prices are rough. Toilets, drains and sewer lines use Houston figures from Angi and homeyou, and the rest are HomeGuide's US averages (links in `data/price_guide.yaml`). They aren't quotes. The agent uses the same table, so the price score shows whether it picked the right job, not whether the market price is right.
 - The cases were written by an AI, not by real homeowners. Real messages will be messier.
-- With 79 cases, a 5 point change can be luck. The score sheet shows how far luck could move each number. Use `--reps 3` before believing a small gain.
+- With 80 cases, a 5 point change can be luck. The score sheet shows how far luck could move each number. Use `--reps 3` before believing a small gain.
 - An agent that gives everyone the same answer scores 3% on dev. That's the floor to beat.
 - The judge's 12 practice labels are a first draft. Fix any you disagree with, then run `python -m evals.judge --model claude-sonnet-5-6` to see if the judge agrees with you.
 
@@ -81,6 +82,8 @@ The one miss on Dec 30 is `static`, and it's the test's mistake. The agent said 
 The one miss is `fu-plumber`, and it's a real mistake. To "I need a plumber. How much?" it asked what the problem was, gave examples as a second question, and asked if water was running. That's three questions, and the limit is two. It then got the job and the price right.
 
 An AI wrote both sets, so they're alike, and real messages will be messier. The holdout set has now been used. If the agent changes because of it, the next final test needs new cases.
+
+**After the final test, not scored yet.** On the live demo the agent told someone with a toilet that only kept running to shut the water off now, as if it were leaking. No case checked for that, so both scores missed it: the saved Dec 30 practice answers do it too. The prompt and the price note now say a running toilet isn't urgent, and our code drops the advice if the model gives it anyway. It stays when there's any sign of water getting out, like an overflow or a wet floor. A new practice case, `toilet-refills`, checks for it, so the practice set has 80 cases from here on. The published scores are from before this change.
 
 **Before the morning run:** when several plumbers are free, the homeowner picks, so seven booking cases (two of them held out) got a new right answer. A price counts wherever it came in the chat. One case was added from a real test chat.
 
