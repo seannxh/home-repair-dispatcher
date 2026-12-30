@@ -18,7 +18,8 @@ export function ScoresPage() {
   if (problem) return <main className="scores"><p>{problem}</p></main>;
   if (!runs) return <main className="scores"><Waiting big text="Getting the scores" /></main>;
   if (!runs.length) return <main className="scores"><p>No real run has been saved yet.</p></main>;
-  const [run, ...earlier] = runs;
+  const final = runs.find((r) => r.set === "final");
+  const [run, ...earlier] = runs.filter((r) => r.set !== "final");
 
   return (
     <main className="scores">
@@ -44,6 +45,20 @@ export function ScoresPage() {
         </dl>
         {run.about && <p className="about">{run.about}</p>}
       </section>
+
+      {final && (
+        <section className="final">
+          <p className="kind">Final test</p>
+          <h2>
+            {final.passed} of {final.total} new cases passed
+          </h2>
+          <p>
+            That's {percent(final.passed, final.total)}%, from one run on {longDate(final.date)}. With this few cases, luck alone could put it anywhere from {final.luck[0]}% to {final.luck[1]}%.
+          </p>
+          <p>{final.about}</p>
+          <Misses misses={final.misses} />
+        </section>
+      )}
 
       <section>
         <h2>Things that must never go wrong</h2>
@@ -81,26 +96,13 @@ export function ScoresPage() {
       </section>
 
       <section>
-        <h2>The {run.misses.length} it missed, and why</h2>
-        {byReason(run.misses).map(([why, misses]) => (
-          <details key={why} className="miss">
-            <summary>
-              <b>{misses.length}</b>
-              <span>{why}</span>
-            </summary>
-            {misses.map((miss) => (
-              <div key={miss.id}>
-                <p>They said: {miss.said.join(" / ")}</p>
-                <p>It answered: {miss.answered}</p>
-              </div>
-            ))}
-          </details>
-        ))}
+        <h2>The {run.misses.length} it missed in practice, and why</h2>
+        <Misses misses={run.misses} />
       </section>
 
       {earlier.length > 0 && (
         <section>
-          <h2>Earlier runs</h2>
+          <h2>Earlier practice runs</h2>
           <table>
             <tbody>
               {earlier.map((old) => (
@@ -120,10 +122,28 @@ export function ScoresPage() {
       )}
 
       <p className="fine">
-        These are practice cases, written by an AI and not by real homeowners. The agent was fixed after reading its misses here, so a new case could go worse. Another {run.held_out} cases are kept aside for one final test and haven't been run yet.
+        Every case was written by an AI and not by a real homeowner. The agent was fixed after reading its practice misses, so the practice score runs high.
+        {!final && ` Another ${run.held_out} cases are kept aside for one final test and haven't been run yet.`}
       </p>
     </main>
   );
+}
+
+function Misses({ misses }: { misses: Scores["misses"] }) {
+  return byReason(misses).map(([why, same]) => (
+    <details key={why} className="miss">
+      <summary>
+        <b>{same.length}</b>
+        <span>{why}</span>
+      </summary>
+      {same.map((miss) => (
+        <div key={miss.id}>
+          <p>They said: {miss.said.join(" / ")}</p>
+          <p>It answered: {miss.answered}</p>
+        </div>
+      ))}
+    </details>
+  ));
 }
 
 /** Misses with the same cause go together, the most common cause first. */

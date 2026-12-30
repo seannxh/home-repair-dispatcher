@@ -164,8 +164,11 @@ small { grid-column: 1 / -1; color: var(--soft); }
 .scores h2 { margin-bottom: 0.75rem; font-size: 1.2rem; }
 .headline h1 { font-size: clamp(2rem, 7vw, 3.25rem); }
 .headline p { max-width: 40rem; margin: 0.5rem 0 1.25rem; }
-.headline .kind { margin: 0; font-weight: 600; color: var(--blue); }
+.headline .kind, .final .kind { margin: 0; font-weight: 600; color: var(--blue); }
 .headline .about { margin: 1.25rem 0 0; padding: 0.75rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.6rem; }
+.final { padding: 1.25rem 1.25rem 0.5rem; background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--main); border-radius: 0.6rem; }
+.final h2 { margin: 0.1rem 0 0.5rem; font-size: clamp(1.4rem, 5vw, 1.9rem); }
+.final > p:not(.kind) { max-width: 40rem; margin: 0 0 0.9rem; }
 .scores th span { display: block; font-size: 0.9rem; color: var(--soft); }
 .safety { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
 .safety li { padding-top: 0.6rem; border-top: 3px solid var(--main); }

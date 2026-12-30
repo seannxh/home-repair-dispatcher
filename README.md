@@ -25,6 +25,8 @@ An AI agent that works like the front desk of a home repair company. You type wh
 
 ## How it's tested
 
+**Final test: 24 of 25 (96%)**, one run on Dec 30, 2026, on cases that were kept aside. The agent was never fixed on them, and nothing was changed after seeing the result.
+
 104 made-up homeowner messages have a known right answer: 79 for practice and 25 kept aside for one final test. Plain code grades every answer, so the same answer always gets the same grade.
 
 | Practice run, Claude Haiku 5.5 | Passed | What changed before it |
@@ -36,7 +38,7 @@ An AI agent that works like the front desk of a home repair company. You type wh
 
 In the last run it caught 9 of 9 emergencies and never booked without a yes. It took 2.7 seconds for a typical chat and cost 7 cents for all 79. The one miss was a right answer that the test read wrong, and it still counts as a miss.
 
-These are practice scores. The agent was fixed after reading its misses, so a new message could go worse, and one run can be lucky. The tests changed along the way too, but under the tests from before the last change, the newest answers also pass 78 of 79. [evals/README.md](evals/README.md) lists every change and every miss. The 25 kept-aside cases haven't been run on a real model yet.
+These are practice scores. The agent was fixed after reading its misses, so a new message could go worse, and one run can be lucky. The tests changed along the way too, but under the tests from before the last change, the newest answers also pass 78 of 79. [evals/README.md](evals/README.md) lists every change and every miss. The 25 kept-aside cases were run once, with the agent and the tests frozen. The one miss is real: it asked three questions in one reply, and the limit is two. With 25 cases, luck alone could put that score anywhere from 80% to 99%.
 
 ## Set up
 

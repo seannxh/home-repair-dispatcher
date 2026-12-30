@@ -30,6 +30,7 @@ export type Step = {
 };
 type Count = { name: string; passed: number; total: number };
 export type Scores = {
+  set?: "practice" | "final"; // final is the one run on the kept-aside cases
   date: string;
   model: string;
   version: string;

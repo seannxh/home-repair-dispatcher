@@ -241,10 +241,13 @@ def test_the_stream_guards_the_chat_and_hides_failures(app, store):
         assert "error" in lines[-1] and "secret" not in str(lines)
 
 
-def test_scores_are_the_real_run_and_show_no_held_out_case(app):
+def test_scores_are_the_real_runs_and_keep_practice_and_final_apart(app):
     from evals.cases import load
 
     sheets = TestClient(app).get("/api/scores").json()
+    final, sheets = sheets[0], sheets[1:]
+    assert (final["set"], final["passed"], final["total"], final["cost"]) == ("final", 24, 25, 0.02)
+    assert sum(g["passed"] for g in final["groups"]) == 24 and [m["id"] for m in final["misses"]] == ["fu-plumber"]
     assert [(s["date"], s["passed"], s["total"]) for s in sheets] == [
         ("2026-12-30", 78, 79), ("2026-12-29", 73, 79), ("2026-12-28", 63, 78)]
     assert "78 of 79" in sheets[0]["about"] and "72 of 79" in sheets[1]["about"]  # the same answers under the older, stricter tests
@@ -254,12 +257,14 @@ def test_scores_are_the_real_run_and_show_no_held_out_case(app):
         assert not {m["id"] for m in sheet["misses"]} & {c.id for c in load("holdout")}
 
 
-def test_only_a_real_practice_run_can_be_published():
+def test_only_a_real_run_of_the_right_cases_can_be_published():
     from evals.publish import build
 
     for row in ({"split": "holdout", "model": "claude-haiku-5-5"}, {"split": "dev", "model": "oracle"}):
         with pytest.raises(SystemExit):
             build([row], "2026-12-28", "x", {})
+    with pytest.raises(SystemExit):
+        build([{"split": "dev", "model": "claude-haiku-5-5"}], "2026-12-30", "x", {}, final=True)
 
 
 @pytest.fixture
