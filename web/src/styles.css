@@ -68,6 +68,8 @@ summary { cursor: pointer; }
 .intro { margin-bottom: 0.5rem; }
 .intro p { max-width: 34rem; margin-top: 0.4rem; color: var(--soft); }
 .practice { padding: 0.5rem 0.75rem; color: var(--soft); border: 1px dashed var(--soft); border-radius: 0.6rem; }
+/* The message box stays on top at the bottom of the screen, so scroll far enough to clear it. */
+.chat button, .end { scroll-margin-bottom: 10.5rem; }
 .examples { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .line { max-width: 85%; padding: 0.65rem 0.9rem; border-radius: 0.9rem; overflow-wrap: anywhere; }
 .line > p { white-space: pre-wrap; }
@@ -83,6 +85,7 @@ summary { cursor: pointer; }
 /* Loading: a drop falls and water runs through a pipe. It shows only after 0.4 seconds of waiting. */
 .loading { display: grid; grid-template-columns: 1.5rem 9rem 1fr; align-items: center; gap: 0.6rem; color: var(--soft); opacity: 0; animation: appear 0.2s 0.4s forwards; }
 .loading .slow { grid-column: 1 / -1; font-size: 0.9rem; }
+.loading .later { opacity: 0; animation: appear 0.2s 6s forwards; }
 .practice a { color: var(--main); }
 .loading svg { width: 1.5rem; height: 1.5rem; fill: var(--main); animation: drip 1.4s ease-in infinite; }
 .pipe { height: 0.8rem; overflow: hidden; background: var(--track); border: 2px solid var(--line); border-radius: 0.3rem; }

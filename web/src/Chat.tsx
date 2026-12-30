@@ -17,6 +17,7 @@ export function Chat() {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<number | null>(null);
   const [mode, setMode] = useState<Mode | null>(null);
+  const [checking, setChecking] = useState(true); // asking the server which mode it's in
   const chat = useRef<number | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
@@ -26,7 +27,10 @@ export function Chat() {
   }, [lines, visits, busy]);
 
   useEffect(() => {
-    getMode().then(setMode, () => {}); // without it the page still works, just with no notice
+    // Without an answer the page still works, just with no notice.
+    getMode()
+      .then(setMode, () => {})
+      .finally(() => setChecking(false));
   }, []);
 
   const add = (line: Line) => setLines((old) => [...old, line]);
@@ -115,6 +119,7 @@ export function Chat() {
           <h1>What needs fixing?</h1>
           <p>Say what's going on. You'll get a rough price, and a plumber's visit if you want one.</p>
         </div>
+        {checking && !busy && <Waiting text="Connecting to the server" />}
         {mode?.demo && (
           <p className="practice">
             <strong>This is a demo.</strong> The plumbers are made up and nothing is really booked.{" "}
@@ -172,7 +177,7 @@ export function Chat() {
             {confirming === visit.id && <Waiting text="Booking your visit" />}
           </article>
         ))}
-        <div ref={end} />
+        <div ref={end} className="end" />
       </section>
 
       <StepsPanel turns={turns} />
