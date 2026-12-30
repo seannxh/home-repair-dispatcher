@@ -44,6 +44,9 @@ export type Scores = {
   misses: { id: string; group: string; said: string[]; answered: string; why: string }[];
 };
 
+/** The server no longer has this chat, for example because it restarted. */
+export class ChatGone extends Error {}
+
 async function send(path: string, body?: unknown, method = "POST"): Promise<Response> {
   let response: Response;
   try {
@@ -56,13 +59,21 @@ async function send(path: string, body?: unknown, method = "POST"): Promise<Resp
     throw new Error("I can't reach the server. Check your connection and try again.");
   }
   if (!response.ok) {
+    if (response.status === 404) throw new ChatGone("The server restarted, so that chat is gone. Send your message again to start a new one.");
     const data = await response.json().catch(() => null);
     throw new Error(typeof data?.detail === "string" ? data.detail : "That didn't work. Please try again.");
   }
   return response;
 }
 
-export async function startChat(): Promise<{ conversation_id: number; practice: boolean }> {
+/** Which mode the server is in. */
+export type Mode = { practice: boolean; demo: boolean };
+
+export async function getMode(): Promise<Mode> {
+  return (await send("/api/health", undefined, "GET")).json();
+}
+
+export async function startChat(): Promise<{ conversation_id: number }> {
   return (await send("/api/conversations")).json();
 }
 

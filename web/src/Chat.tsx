@@ -1,5 +1,5 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { type Price, type Step, type Times, type Visit, confirmVisit, sendMessage, startChat } from "./api";
+import { ChatGone, type Mode, type Price, type Step, type Times, type Visit, confirmVisit, getMode, sendMessage, startChat } from "./api";
 import { PlumberCards } from "./PlumberCards";
 import { type Turn, StepsPanel } from "./StepsPanel";
 import { Waiting } from "./Waiting";
@@ -16,7 +16,7 @@ export function Chat() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<number | null>(null);
-  const [practice, setPractice] = useState(false);
+  const [mode, setMode] = useState<Mode | null>(null);
   const chat = useRef<number | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
@@ -24,6 +24,10 @@ export function Chat() {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (lines.length) end.current?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "nearest" });
   }, [lines, visits, busy]);
+
+  useEffect(() => {
+    getMode().then(setMode, () => {}); // without it the page still works, just with no notice
+  }, []);
 
   const add = (line: Line) => setLines((old) => [...old, line]);
 
@@ -34,6 +38,13 @@ export function Chat() {
       const others = now.steps.filter((s) => s.number !== step.number);
       return [...old.slice(0, -1), { ...now, steps: [...others, step] }];
     });
+  }
+
+  function forget() {
+    chat.current = null;
+    setLines([]);
+    setTurns([]);
+    setVisits([]);
   }
 
   async function send(text: string) {
@@ -47,7 +58,6 @@ export function Chat() {
       if (chat.current === null) {
         const started = await startChat();
         chat.current = started.conversation_id;
-        setPractice(started.practice);
       }
       const answer = await sendMessage(chat.current, message, showStep);
       add({
@@ -59,6 +69,7 @@ export function Chat() {
       });
       setVisits(answer.visits);
     } catch (problem) {
+      if (problem instanceof ChatGone) forget();
       add({ from: "error", text: (problem as Error).message });
       setDraft((typed) => typed || message);
     } finally {
@@ -73,6 +84,7 @@ export function Chat() {
       const booked = await confirmVisit(chat.current, visit.id);
       setVisits((old) => old.map((v) => (v.id === booked.id ? booked : v)));
     } catch (problem) {
+      if (problem instanceof ChatGone) forget();
       add({ from: "error", text: (problem as Error).message });
       setVisits((old) => old.filter((v) => v.id !== visit.id));
     } finally {
@@ -101,7 +113,13 @@ export function Chat() {
           <h1>What needs fixing?</h1>
           <p>Say what's going on. You'll get a rough price, and a plumber's visit if you want one.</p>
         </div>
-        {practice && <p className="practice">Practice mode: these are canned answers, not AI. The steps are real.</p>}
+        {mode?.demo && (
+          <p className="practice">
+            <strong>This is a demo.</strong> The plumbers are made up, the answers are scripted instead of AI, and nothing is really booked.
+            Please don't type personal details. Chats aren't saved. The real AI's test results are on the <a href="#scores">Scores page</a>.
+          </p>
+        )}
+        {mode?.practice && !mode.demo && <p className="practice">Practice mode: these are canned answers, not AI. The steps are real.</p>}
         {lines.length === 0 && (
           <div className="examples">
             {EXAMPLES.map((example) => (
@@ -129,7 +147,7 @@ export function Chat() {
         {busy && <Waiting text={doing ?? "Reading your message"} />}
         {visits.map((visit) => (
           <article key={visit.id} className={`visit ${visit.status}`}>
-            <h2>{visit.status === "booked" ? "Your visit is booked" : "Held for you, not booked yet"}</h2>
+            <h2>{visit.status === "booked" ? (mode?.demo ? "Booked in the demo, not for real" : "Your visit is booked") : "Held for you, not booked yet"}</h2>
             <dl>
               <dt>Who</dt>
               <dd>

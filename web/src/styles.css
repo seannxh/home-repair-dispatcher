@@ -81,6 +81,8 @@ summary { cursor: pointer; }
 
 /* Loading: a drop falls and water runs through a pipe. It shows only after 0.4 seconds of waiting. */
 .waiting { display: grid; grid-template-columns: 1.5rem 9rem 1fr; align-items: center; gap: 0.6rem; color: var(--soft); opacity: 0; animation: appear 0.2s 0.4s forwards; }
+.waiting .slow { grid-column: 1 / -1; font-size: 0.9rem; }
+.practice a { color: var(--main); }
 .waiting svg { width: 1.5rem; height: 1.5rem; fill: var(--main); animation: drip 1.4s ease-in infinite; }
 .pipe { height: 0.8rem; overflow: hidden; background: var(--track); border: 2px solid var(--line); border-radius: 0.3rem; }
 .pipe i { display: block; width: 45%; height: 100%; background: var(--main); border-radius: 0.2rem; animation: flow 1.4s ease-in-out infinite; }

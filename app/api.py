@@ -7,6 +7,7 @@ import os
 import queue
 import secrets
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,8 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web" / "dist"
 SCORES = ROOT / "evals" / "published"  # real runs only, saved by evals/publish.py
 MOST_MESSAGES = 30  # in one chat, so a runaway chat can't run up the bill
+MOST_DEMO_CHATS = 200  # the public demo keeps no more than this many chats at once
+DEMO_MINUTES = 30  # and forgets a chat nobody has used for this long
 NO_ANSWER = "I can't answer right now. Please try again in a minute."
 
 
@@ -69,32 +72,65 @@ class ChatOut(BaseModel):
 
 
 class Chat:
-    def __init__(self, dispatcher: Dispatcher, homeowner_id: int):
-        self.dispatcher, self.homeowner_id = dispatcher, homeowner_id
+    def __init__(self, dispatcher: Dispatcher, homeowner_id: int, guest: str):
+        self.dispatcher, self.homeowner_id, self.guest = dispatcher, homeowner_id, guest
+        self.store = dispatcher.store
         self.count, self.lock = 0, threading.Lock()
+        self.used = time.monotonic()
 
 
-def create_app(client: Any, model: str, store: Store, practice: bool = False) -> FastAPI:
+def made_up_world() -> Store:
+    """A fresh database with made-up plumbers and their open times for the coming week."""
+    store = Store()
+    fill(store)
+    return store
+
+
+def create_app(client: Any, model: str, store: Store, practice: bool = False, demo: bool = False) -> FastAPI:
+    """With demo on, every chat gets its own made-up plumbers, so visitors never see each other's bookings."""
     app = FastAPI(title="Home repair dispatcher")
     guests: dict[str, int] = {}  # cookie -> homeowner. Real accounts replace this in a later pull request.
     chats: dict[int, Chat] = {}  # chats live in memory for now, so a restart ends them
 
     def my_chat(conversation_id: int, guest: str | None) -> Chat:
         chat = chats.get(conversation_id)
-        if not chat or guest is None or guests.get(guest) != chat.homeowner_id:
+        if not chat or guest is None or not secrets.compare_digest(guest.encode(), chat.guest.encode()):
             raise HTTPException(404, "No chat like that is yours.")
+        chat.used = time.monotonic()
         return chat
+
+    def tidy() -> None:
+        """The public demo forgets old chats. Nothing in them is written anywhere."""
+        if demo:
+            oldest_first = sorted(list(chats.items()), key=lambda item: item[1].used)
+            too_many = len(oldest_first) - MOST_DEMO_CHATS + 1
+            for i, (number, chat) in enumerate(oldest_first):
+                if i < too_many or time.monotonic() - chat.used > DEMO_MINUTES * 60:
+                    chats.pop(number, None)
+            still = {chat.guest for chat in list(chats.values())}
+            for guest in [g for g in list(guests) if g not in still]:
+                guests.pop(guest, None)
+
+    @app.get("/api/health")
+    def health() -> dict:
+        """For the host's health check, and tells the page which mode it's in before anyone types."""
+        tidy()
+        return {"ok": True, "practice": practice, "demo": demo}
 
     @app.post("/api/conversations")
     def start(response: Response, guest: str | None = Cookie(None)) -> dict:
+        tidy()
+        world = made_up_world() if demo else store
         if guest not in guests:
             guest = secrets.token_urlsafe(32)
-            guests[guest] = store.add_user("homeowner", "Guest")
+            guests[guest] = 0 if demo else store.add_user("homeowner", "Guest")
             response.set_cookie("guest", guest, httponly=True, samesite="strict",
                                 secure=os.environ.get("COOKIE_SECURE") == "1")
-        dispatcher = Dispatcher(client, model, store, guests[guest])
-        chats[dispatcher.conversation_id] = Chat(dispatcher, guests[guest])
-        return {"conversation_id": dispatcher.conversation_id, "practice": practice}
+        homeowner = world.add_user("homeowner", "Guest") if demo else guests[guest]
+        dispatcher = Dispatcher(client, model, world, homeowner)
+        number = secrets.randbelow(2**48) if demo else dispatcher.conversation_id  # each demo database counts from 1
+        chats[number] = Chat(dispatcher, homeowner, guest)
+        return {"conversation_id": number, "practice": practice}
 
     def begin(body: ChatIn, guest: str | None) -> Chat:
         """Checks the chat is theirs and free, then takes its lock. Whoever calls this lets the lock go."""
@@ -103,7 +139,7 @@ def create_app(client: Any, model: str, store: Store, practice: bool = False) ->
             raise HTTPException(409, "I'm still working on your last message.")
         if mine.count >= MOST_MESSAGES:
             mine.lock.release()
-            raise HTTPException(429, "This chat is full. Please start a new one.")
+            raise HTTPException(429, "This chat is full. Reload the page to start a new one.")
         mine.count += 1
         return mine
 
@@ -118,7 +154,7 @@ def create_app(client: Any, model: str, store: Store, practice: bool = False) ->
         return ChatOut(action=turn.action, reply=turn.reply, emergency=turn.emergency_kind, prices=prices,
                        times=[TimesOut(pro=p["name"], rating=p["rating"], price=p["posted_price"],
                                        starts=[s["starts"] for s in p["open"]]) for p in mine.dispatcher.box.offered] if turn.action == "pick_time" else [],
-                       visits=[VisitOut(**v) for v in store.visits(mine.dispatcher.conversation_id)])
+                       visits=[VisitOut(**v) for v in mine.store.visits(mine.dispatcher.conversation_id)])
 
     @app.post("/api/chat")
     def chat(body: ChatIn, guest: str | None = Cookie(None)) -> ChatOut:
@@ -156,13 +192,14 @@ def create_app(client: Any, model: str, store: Store, practice: bool = False) ->
     def confirm(conversation_id: int, visit_id: int, guest: str | None = Cookie(None)) -> VisitOut:
         """The homeowner's yes. The agent has no way to call this."""
         mine = my_chat(conversation_id, guest)
-        if visit_id not in {v["id"] for v in store.visits(conversation_id)}:
+        chat = mine.dispatcher.conversation_id
+        if visit_id not in {v["id"] for v in mine.store.visits(chat)}:
             raise HTTPException(409, "That visit isn't waiting any more. Ask for a new time.")
         try:
-            store.confirm(visit_id, mine.homeowner_id)
+            mine.store.confirm(visit_id, mine.homeowner_id)
         except NotAllowed as exc:
             raise HTTPException(409, str(exc)) from exc
-        visit = next(v for v in store.visits(conversation_id) if v["id"] == visit_id)
+        visit = next(v for v in mine.store.visits(chat) if v["id"] == visit_id)
         mine.dispatcher.tell_booked(visit)
         return VisitOut(**visit)
 
@@ -172,17 +209,22 @@ def create_app(client: Any, model: str, store: Store, practice: bool = False) ->
 
 
 def from_env() -> FastAPI:
-    """With ANTHROPIC_API_KEY set, the real agent answers. Without it, practice mode gives canned answers."""
-    store = Store()
-    fill(store)
+    """With ANTHROPIC_API_KEY set, the real agent answers. Without it, practice mode gives canned answers.
+    PUBLIC_DEMO=1 always means canned answers, key or no key, because anyone on the internet can press Send."""
+    from .practice import PracticeModel
+
+    store = made_up_world()
+    if os.environ.get("PUBLIC_DEMO"):
+        if not WEB.exists():
+            raise RuntimeError("Build the page first: cd web && npm ci && npm run build")
+        print("Public demo: canned answers only. Any Claude key is ignored.")
+        return create_app(PracticeModel(now=store.now), PracticeModel.name, store, practice=True, demo=True)
     if os.environ.get("ANTHROPIC_API_KEY"):
         import anthropic
 
         model = os.environ.get("DISPATCHER_MODEL", "claude-haiku-5-5")
         print(f"Real AI: {model} answers, and each chat costs money.")
         return create_app(anthropic.Anthropic(timeout=60.0), model, store)
-    from .practice import PracticeModel
-
     print("Practice mode: canned answers, not AI. ANTHROPIC_API_KEY isn't set in this terminal.")
 
-    return create_app(PracticeModel(), PracticeModel.name, store, practice=True)
+    return create_app(PracticeModel(now=store.now), PracticeModel.name, store, practice=True)
