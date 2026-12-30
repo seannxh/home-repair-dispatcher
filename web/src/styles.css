@@ -73,6 +73,7 @@ summary { cursor: pointer; }
 .line > p { white-space: pre-wrap; }
 .line.you { align-self: flex-end; background: var(--main); color: var(--on-main); border-bottom-right-radius: 0.25rem; }
 .line.agent { align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 0.25rem; box-shadow: var(--lift); }
+.by { display: block; margin-top: 0.4rem; }
 .line.error { align-self: flex-start; color: var(--danger); border: 1px solid currentColor; }
 .line.danger { max-width: 100%; background: var(--danger-bg); color: var(--danger); border: 2px solid currentColor; font-size: 1.1rem; }
 .line.danger strong { display: block; margin-bottom: 0.25rem; font-size: 1.25rem; }

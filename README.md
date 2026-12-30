@@ -80,6 +80,13 @@ python -m uvicorn app.api:from_env --factory --host 0.0.0.0 --port $PORT --no-ac
 
 `/api/health` is the health check. Set `COOKIE_SECURE=1` on an https site.
 
+**Real Claude, for at most $1 a day.** Set `DEMO_REAL_AI=1` and `ANTHROPIC_API_KEY` as well. Haiku 5.5 then answers until the day's dollar is gone, and scripted answers take over until midnight in Houston. The same happens when a call to Claude fails. Each answer says which one wrote it.
+
+- **It holds across restarts.** The count can't live on a free server, because its disk is wiped. Before spending, the server saves a tiny marker file in the Claude account, worth 2 cents, and it stops at 50 a day. Saving and listing those files is free, and they expire after two days.
+- **It holds in a crowd.** Each call first sets aside the most it could cost, one visitor at a time, and gives back what it didn't use.
+- **One visitor can't use it all.** Each gets 60 model calls a day, about 15 to 20 messages. This one is counted in memory, so a restart resets it.
+- **What it doesn't cover:** anything else that uses the same key. Use a key made only for the demo, and set a monthly limit in the Claude Console as a second stop. Files belong to a workspace, so a key from another workspace starts its own count.
+
 ## Where things are
 
 | File | What it does |
@@ -91,6 +98,7 @@ python -m uvicorn app.api:from_env --factory --host 0.0.0.0 --port $PORT --no-ac
 | `app/api.py` | the web server: start a chat, send a message, confirm a visit |
 | `app/steps.py` | turns each tool call into a plain line for the steps panel |
 | `app/practice.py` | canned answers for trying the page with no key |
+| `app/demo_ai.py` | real Claude on the public demo, and its $1 a day cap |
 | `web/` | the React chat page |
 | `evals/` | test cases, graders and the score sheet |
 | `evals/published/` | the real runs that the Scores page shows |
