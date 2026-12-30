@@ -1,43 +1,52 @@
+/* Cream paper, with teal for what you press, blue for you and links, and aqua for water and highlights. */
 :root {
-  --page: #eef2f3;
-  --card: #ffffff;
-  --ink: #16242b;
-  --soft: #51646d;
-  --line: #cdd8dc;
-  --main: #0b6272;
+  --page: #e9dbb9;
+  --bar: #f4ebd3;
+  --card: #fffdf8;
+  --ink: #1d2726;
+  --soft: #4d4a3d;
+  --line: #cdc2ac;
+  --main: #0b6b6e;
   --on-main: #ffffff;
-  --track: #dbe5e8;
-  --star: #b26a00;
-  --lift: 0 1px 2px rgb(16 33 42 / 0.06), 0 6px 18px rgb(16 33 42 / 0.06);
+  --blue: #1b57a6;
+  --aqua: #35c4c7;
+  --water: linear-gradient(90deg, #35c4c7, #1b57a6);
+  --track: #ded0ac;
+  --star: #a35f00;
+  --lift: 0 1px 2px rgb(74 58 20 / 0.08), 0 6px 18px rgb(74 58 20 / 0.08);
   --good: #1d6b43;
   --danger: #a3201b;
   --danger-bg: #fdecea;
   /* The steps panel is dark in both modes: the chat is the front desk, and this is the back room. */
-  --back: #10212a;
-  --back-ink: #e6eef1;
-  --back-soft: #9fb4bd;
-  --back-line: #2c434f;
-  --back-main: #6cc6d6;
+  --back: #0e3a40;
+  --back-ink: #f6eed9;
+  --back-soft: #b5cfcd;
+  --back-line: #2b5a60;
+  --back-main: #5fd6d8;
   --back-refused: #ffb59a;
   font-family: system-ui, sans-serif;
   line-height: 1.45;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #16232a;
-    --card: #1f2f37;
-    --ink: #e8eff2;
-    --soft: #a3b5bd;
-    --line: #3a4e58;
-    --main: #6cc6d6;
-    --on-main: #08262d;
-    --track: #34474f;
+    --page: #1c1912;
+    --bar: #262218;
+    --card: #2b271c;
+    --ink: #f6eed9;
+    --soft: #c4b999;
+    --line: #4c4531;
+    --main: #5fd6d8;
+    --on-main: #06282b;
+    --blue: #8fbdf5;
+    --aqua: #5fd6d8;
+    --water: linear-gradient(90deg, #5fd6d8, #5a96e6);
+    --track: #433c2a;
     --star: #f2b84b;
     --lift: none;
     --good: #7fd3a5;
     --danger: #ffb4ad;
     --danger-bg: #44191a;
-    --back: #0b151a;
+    --back: #0a2a2f;
   }
 }
 * { box-sizing: border-box; }
@@ -50,30 +59,30 @@ button:hover:enabled { filter: brightness(1.08); }
 button.quiet:hover:enabled { border-color: var(--main); filter: none; }
 button:disabled { opacity: 0.5; cursor: default; }
 summary { cursor: pointer; }
-:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Top bar */
-.top { background: var(--card); border-bottom: 1px solid var(--line); }
+.top { background: var(--bar); border-bottom: 3px solid; border-image: linear-gradient(90deg, var(--aqua), var(--main), var(--blue)) 1; }
 .top > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1.5rem; max-width: 78rem; margin: 0 auto; padding: 0 1rem; }
 .top strong { display: flex; align-items: center; gap: 0.5rem; letter-spacing: -0.01em; }
 .top svg { width: 1.35rem; height: 1.35rem; fill: var(--main); }
 .top nav { display: flex; gap: 1.25rem; }
 .top a { padding: 0.85rem 0; color: var(--soft); text-decoration: none; border-bottom: 3px solid transparent; }
-.top a[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--main); }
+.top a[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--blue); }
 
 /* Chat page. On a phone it's one column: chat, steps, message box. */
-.desk { display: grid; gap: 1rem; max-width: 78rem; min-height: calc(100dvh - 3.3rem); margin: 0 auto; padding: 0 1rem; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto auto; }
+.desk { display: grid; gap: 1rem; max-width: 78rem; min-height: calc(100dvh - 3.45rem); margin: 0 auto; padding: 0 1rem; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto auto; }
 .chat { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; padding-top: 1.5rem; }
 .intro { margin-bottom: 0.5rem; }
 .intro p { max-width: 34rem; margin-top: 0.4rem; color: var(--soft); }
-.practice { padding: 0.5rem 0.75rem; color: var(--soft); border: 1px dashed var(--soft); border-radius: 0.6rem; }
+.practice { padding: 0.5rem 0.75rem; background: var(--bar); color: var(--soft); border: 1px dashed var(--soft); border-radius: 0.6rem; }
 /* The message box stays on top at the bottom of the screen, so scroll far enough to clear it. */
 .chat button, .end { scroll-margin-bottom: 10.5rem; }
 .examples { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .line { max-width: 85%; padding: 0.65rem 0.9rem; border-radius: 0.9rem; overflow-wrap: anywhere; }
 .line > p { white-space: pre-wrap; }
-.line.you { align-self: flex-end; background: var(--main); color: var(--on-main); border-bottom-right-radius: 0.25rem; }
+.line.you { align-self: flex-end; background: #1b57a6; color: #ffffff; border-bottom-right-radius: 0.25rem; }
 .line.agent { align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 0.25rem; box-shadow: var(--lift); }
 .by { display: block; margin-top: 0.4rem; }
 .line.error { align-self: flex-start; color: var(--danger); border: 1px solid currentColor; }
@@ -86,10 +95,10 @@ summary { cursor: pointer; }
 .loading { display: grid; grid-template-columns: 1.5rem 9rem 1fr; align-items: center; gap: 0.6rem; color: var(--soft); opacity: 0; animation: appear 0.2s 0.4s forwards; }
 .loading .slow { grid-column: 1 / -1; font-size: 0.9rem; }
 .loading .later { opacity: 0; animation: appear 0.2s 6s forwards; }
-.practice a { color: var(--main); }
+.practice a { color: var(--blue); }
 .loading svg { width: 1.5rem; height: 1.5rem; fill: var(--main); animation: drip 1.4s ease-in infinite; }
 .pipe { height: 0.8rem; overflow: hidden; background: var(--track); border: 2px solid var(--line); border-radius: 0.3rem; }
-.pipe i { display: block; width: 45%; height: 100%; background: var(--main); border-radius: 0.2rem; animation: flow 1.4s ease-in-out infinite; }
+.pipe i { display: block; width: 45%; height: 100%; background: var(--water); border-radius: 0.2rem; animation: flow 1.4s ease-in-out infinite; }
 .loading.big { grid-template-columns: min(18rem, 100%); justify-content: center; justify-items: center; padding-top: 18vh; text-align: center; }
 .loading.big svg { width: 3.5rem; height: 3.5rem; }
 .loading.big .pipe { width: 100%; height: 1.1rem; }
@@ -155,11 +164,11 @@ small { grid-column: 1 / -1; color: var(--soft); }
 .scores h2 { margin-bottom: 0.75rem; font-size: 1.2rem; }
 .headline h1 { font-size: clamp(2rem, 7vw, 3.25rem); }
 .headline p { max-width: 40rem; margin: 0.5rem 0 1.25rem; }
-.headline .kind { margin: 0; font-weight: 600; color: var(--main); }
+.headline .kind { margin: 0; font-weight: 600; color: var(--blue); }
 .headline .about { margin: 1.25rem 0 0; padding: 0.75rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.6rem; }
 .scores th span { display: block; font-size: 0.9rem; color: var(--soft); }
 .safety { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
-.safety li { padding-top: 0.6rem; border-top: 3px solid var(--good); }
+.safety li { padding-top: 0.6rem; border-top: 3px solid var(--main); }
 .safety b { display: block; font-size: 1.35rem; }
 .scores table { width: 100%; border-collapse: collapse; }
 .scores th { padding: 0.45rem 1rem 0.45rem 0; font-weight: 400; text-align: left; }
