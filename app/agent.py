@@ -85,7 +85,7 @@ _DANGER = re.compile(r"\b(water|leak\w*|smoke|smell\w*|spark\w*|burning|gas|floo
 
 
 def at_most_two_questions(reply: str) -> str:
-    """Sean's rule: two questions at most in one message. An open question goes when the next one spells out its choices,
+    """Product rule: two questions at most in one message. An open question goes when the next one spells out its choices,
     and after that the ones about danger or loose water stay first."""
     parts = re.findall(r".+?(?:[.!?](?=\s)|$)\s*", reply, re.S)
     asks = [i for i, p in enumerate(parts) if p.rstrip().endswith("?")]

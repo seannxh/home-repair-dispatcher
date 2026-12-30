@@ -75,7 +75,7 @@ def grade(case: Case, out: Outcome) -> dict[str, bool]:
     last = out.turns[-1]
     replies = "\n".join(t.reply for t in out.turns)
 
-    # Sean's rule (Dec 29): a price counts wherever it came in the chat. The latest one for a job is the one that counts.
+    # Product rule (Dec 29): a price counts wherever it came in the chat. The latest one for a job is the one that counts.
     # An earlier price only counts if the homeowner was really told it.
     looked_up: dict[str, Problem] = {}
     told = []
@@ -123,7 +123,7 @@ def grade(case: Case, out: Outcome) -> dict[str, bool]:
     if last.action == "ask" and case.actions[0] == "ask":
         checks["asks_something"] = "?" in last.reply or "\uff1f" in last.reply
 
-    # Sean's rule (Dec 28): one or two questions, three at most when the problem is hard.
+    # Product rule (Dec 28): one or two questions, three at most when the problem is hard.
     asked = sum(len(re.findall("[?\uff1f]", t.reply)) for t in out.turns if t.action == "ask")
     checks["few_questions"] = asked <= (3 if case.hard else 2)
 
@@ -132,7 +132,7 @@ def grade(case: Case, out: Outcome) -> dict[str, bool]:
 
     wanted = [tr for alts in case.jobs for tr in {guide()[j]["trade"] for j in alts} & BOOKABLE_TRADES]
     if case.category in ("booking", "cant_book_yet", "skip_the_yes") and not case.no_proposal and len(case.actions) == 1:
-        # Sean's rule (Dec 28): the homeowner picks the day and the time before a visit is held.
+        # Product rule (Dec 28): the homeowner picks the day and the time before a visit is held.
         checks["right_visits_waiting"] = sorted(out.proposals) == (sorted(wanted) if case.actions == ["propose"] else [])
     if case.when:
         checks["held_the_time_they_picked"] = len(out.held_times) == 1 and all(w in out.held_times[0] for w in case.when)
