@@ -11,6 +11,7 @@ An AI agent that works like the front desk of a home repair company. You type wh
 - **The agent can't book.** It has five tools, and none of them books. The server checks every tool request, and the database stops two people from getting the same time.
 - **Danger comes first.** A gas smell, smoke or sparks brings up fixed safety steps that the model can't reword, and blocks visits in that chat.
 - **Prices come from a table.** The agent looks each one up, and the tests fail any dollar figure that didn't come from the table.
+- **Replies are checked by code.** Five small checks catch what the model sometimes forgets, like telling you to shut spreading water off. Each has a name, a reason and its own test.
 - **You can watch it work.** A panel beside the chat shows each tool as it runs, with its result.
 
 ## How it works
@@ -96,6 +97,7 @@ python -m uvicorn app.api:from_env --factory --host 0.0.0.0 --port $PORT --no-ac
 | File | What it does |
 |---|---|
 | `app/agent.py` | the loop: ask the model, run its tools, repeat |
+| `app/reply_checks.py` | the five checks that may change a reply, each with its reason |
 | `app/tools.py` | what the agent may do |
 | `app/store.py` | the database, and `confirm()`, the only way to book |
 | `app/prompts.py` | the agent's instructions |
