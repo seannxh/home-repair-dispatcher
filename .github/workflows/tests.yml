@@ -13,6 +13,14 @@ jobs:
   python:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: dispatcher_test
+          POSTGRES_HOST_AUTH_METHOD: trust  # empty, thrown away after the job, and only this job can reach it
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -22,6 +30,8 @@ jobs:
           python-version: "3.13"
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/dispatcher_test
 
   web:
     runs-on: ubuntu-latest

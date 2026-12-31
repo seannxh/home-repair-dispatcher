@@ -126,7 +126,11 @@ export function Chat() {
             {mode.practice
               ? "Right now the answers are scripted instead of AI."
               : "Claude, a real AI, answers until the demo's daily budget runs out. Then scripted answers take over. Your messages are sent to Claude."}{" "}
-            Please don't type personal details. This site doesn't save chats. The AI's test results are on the <a href="#scores">Scores page</a>.
+            Please don't type personal details.{" "}
+            {mode.saves_chats
+              ? "Your chat is saved, so a restart doesn't lose it. It closes after 30 minutes without use, and is then deleted the next time the site is awake."
+              : "This site doesn't save chats."}{" "}
+            The AI's test results are on the <a href="#scores">Scores page</a>.
           </p>
         )}
         {mode?.practice && !mode.demo && <p className="practice">Practice mode: these are canned answers, not AI. The steps are real.</p>}

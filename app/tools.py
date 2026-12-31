@@ -100,6 +100,18 @@ class ToolBox:
         self.priced_now: dict[str, Problem] = {}
         self.emergency: str | None = None
 
+    def memory(self) -> dict:
+        """What has to last from one message to the next, as plain data."""
+        return {"priced": [[job, p.model_dump()] for job, p in self.priced.items()], "can_hold": sorted(self.can_hold), "offered": self.offered,
+                "seen": [[slot, *what] for slot, what in self.seen.items()], "asked_which": self.asked_which}
+
+    def pick_up(self, memory: dict, heard: list[str]) -> None:
+        self.priced = {job: Problem(**p) for job, p in memory["priced"]}
+        self.can_hold, self.offered = set(memory["can_hold"]), memory["offered"]
+        self.seen = {slot: (job, starts, pro) for slot, job, starts, pro in memory["seen"]}
+        self.asked_which = memory["asked_which"]
+        self.said = " ".join(["", "", *(h.lower() for h in heard)])
+
     def run(self, name: str, raw: dict) -> tuple[dict, bool]:
         """Returns the result and whether it went wrong. The model reads both and can try again."""
         if name not in TOOLS:
