@@ -61,7 +61,7 @@ async function send(path: string, body?: unknown, method = "POST"): Promise<Resp
     throw new Error("I can't reach the server. Check your connection and try again.");
   }
   if (!response.ok) {
-    if (response.status === 404) throw new ChatGone("The server restarted, so that chat is gone. Send your message again to start a new one.");
+    if (response.status === 404) throw new ChatGone("That chat has ended. Send your message again to start a new one.");
     const data = await response.json().catch(() => null);
     throw new Error(typeof data?.detail === "string" ? data.detail : "That didn't work. Please try again.");
   }
@@ -69,7 +69,7 @@ async function send(path: string, body?: unknown, method = "POST"): Promise<Resp
 }
 
 /** Which mode the server is in. Practice means scripted answers. */
-export type Mode = { practice: boolean; demo: boolean };
+export type Mode = { practice: boolean; demo: boolean; saves_chats?: boolean };
 
 export async function getMode(): Promise<Mode> {
   return (await send("/api/health", undefined, "GET")).json();

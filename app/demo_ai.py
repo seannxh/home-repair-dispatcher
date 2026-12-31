@@ -126,6 +126,13 @@ class OneChat:
         self.script = PracticeModel(now=ai.now)
         self.real, self.answered = True, False
 
+    def memory(self) -> dict:
+        return {"real": self.real, "answered": self.answered}
+
+    def pick_up(self, memory: dict) -> None:
+        """Goes on with a saved chat, so one that went scripted stays scripted."""
+        self.real, self.answered = memory.get("real", True), memory.get("answered", False)
+
     def create(self, **request: Any) -> Any:
         if self.real:
             response = self._ask_claude(request)

@@ -4,7 +4,7 @@ An AI agent that works like the front desk of a home repair company. You type wh
 
 ![The chat page: prices, plumber cards and a live list of what the agent is doing](docs/chat.png)
 
-**Built with:** Python, FastAPI, the Claude API, SQLite, React and TypeScript. The agent loop is written by hand, with no agent framework.
+**Built with:** Python, FastAPI, the Claude API, SQLite or PostgreSQL, React and TypeScript. The agent loop is written by hand, with no agent framework.
 
 ## Why it's more than a chatbot
 
@@ -92,6 +92,18 @@ python -m uvicorn app.api:from_env --factory --host 0.0.0.0 --port $PORT --no-ac
 - **One visitor can't use it all.** Each gets 60 model calls a day, about 15 to 20 messages. This one is counted in memory, so a restart resets it.
 - **What it doesn't cover:** anything else that uses the same key. Use a key made only for the demo, and set a monthly limit in the Claude Console as a second stop. Files belong to a workspace, so a key from another workspace starts its own count.
 
+## Keep chats and bookings through a restart
+
+By default, chats and bookings live in memory and a restart clears them. Set `DATABASE_URL` to a PostgreSQL address and they're saved there instead, in every mode. The tables are made when the server starts.
+
+- **One time, one booking.** The database has a UNIQUE rule on a booking's time. In the tests, sixteen people tap Confirm for the same time at once and one gets it.
+- **People don't wait for each other.** Each chat is locked on its own, and no connection is held while the model thinks.
+- **Any server can answer next.** Servers keep nothing between messages. If one crashes in the middle of an answer, its claim on that chat runs out after 4 minutes.
+- **Every chat has an end date.** On the public demo a chat closes 30 minutes after its last message, and its messages, bookings and made-up plumbers are deleted. Elsewhere it's 30 days, and a booked visit stays after its chat is gone. Deleting happens while the server is awake, so on a host that sleeps, a closed chat goes when it next wakes up.
+- **The cookie isn't stored.** Only a scrambled copy is, so the table alone can't open anyone's chat. The messages themselves are saved as typed.
+
+To run the database tests, point `TEST_DATABASE_URL` at an empty database whose name ends in `_test`. The tests wipe it.
+
 ## Where things are
 
 | File | What it does |
@@ -99,7 +111,9 @@ python -m uvicorn app.api:from_env --factory --host 0.0.0.0 --port $PORT --no-ac
 | `app/agent.py` | the loop: ask the model, run its tools, repeat |
 | `app/reply_checks.py` | the five checks that may change a reply, each with its reason |
 | `app/tools.py` | what the agent may do |
-| `app/store.py` | the database, and `confirm()`, the only way to book |
+| `app/store.py` | the booking rules, and `confirm()`, the only way to book |
+| `app/db.py`, `app/migrations/` | the two databases, SQLite in memory and PostgreSQL, and PostgreSQL's tables |
+| `app/chats.py` | saved chats: who is answering, what's kept and when it's deleted |
 | `app/prompts.py` | the agent's instructions |
 | `app/api.py` | the web server: start a chat, send a message, confirm a visit |
 | `app/steps.py` | turns each tool call into a plain line for the steps panel |
@@ -109,6 +123,6 @@ python -m uvicorn app.api:from_env --factory --host 0.0.0.0 --port $PORT --no-ac
 | `evals/` | test cases, graders and the score sheet |
 | `evals/published/` | the real runs that the Scores page shows |
 
-Chats and bookings live in memory, so a restart clears them. Guests are told apart by a cookie until accounts exist. Every pro and homeowner here is made up.
+Guests are told apart by a cookie until accounts exist. Every pro and homeowner here is made up.
 
 Read [PLAN.md](PLAN.md) for the design and the open choices.

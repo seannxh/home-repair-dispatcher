@@ -16,16 +16,23 @@ class Broken:
         raise RuntimeError("secret detail")
 
 
-@pytest.fixture
-def store():
-    s = Store(now=lambda: ForEvals.NOW)
+@pytest.fixture(params=["memory", "postgres"])
+def store(request):
+    """Every test that uses this runs twice, so both databases have to follow the same rules."""
+    if request.param == "postgres":
+        s = Store(base=request.getfixturevalue("postgres"), now=lambda: ForEvals.NOW)
+        with s.base.transaction() as tx:
+            s.world = tx.one("INSERT INTO worlds (shared) VALUES (true) RETURNING id")["id"]
+    else:
+        s = Store(now=lambda: ForEvals.NOW)
     fill(s)
     return s
 
 
 @pytest.fixture
 def app(store):
-    return create_app(PracticeModel(now=lambda: ForEvals.NOW), PracticeModel.name, store, practice=True)
+    base = None if hasattr(store, "db") else store.base
+    return create_app(PracticeModel(now=lambda: ForEvals.NOW), PracticeModel.name, store, practice=True, base=base)
 
 
 def begin(app):
@@ -273,6 +280,7 @@ def demo(monkeypatch, tmp_path):
 
     (tmp_path / "index.html").write_text("page")
     monkeypatch.setattr(api, "WEB", tmp_path)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setenv("PUBLIC_DEMO", "1")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "made-up-key")
     return api.from_env

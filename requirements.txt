@@ -5,3 +5,4 @@ pytest>=9,<10
 fastapi>=0.162,<1
 uvicorn>=0.54,<1
 httpx>=0.29,<1  # only for the tests
+psycopg[binary,pool]>=3.3,<4  # only used when DATABASE_URL is set

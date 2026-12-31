@@ -20,18 +20,32 @@ CANT_HELP = "I can't help with that one here. If something in your home needs fi
 
 
 class Dispatcher:
-    def __init__(self, client: Any, model: str, store: Store, homeowner_id: int, effort: str = "medium"):
+    def __init__(self, client: Any, model: str, store: Store, homeowner_id: int, effort: str = "medium",
+                 conversation_id: int | None = None):
         self.client, self.model, self.store, self.effort = client, model, store, effort
-        self.conversation_id = store.start_conversation(homeowner_id)
+        self.conversation_id = conversation_id or store.start_conversation(homeowner_id)
         self.box = ToolBox(store, self.conversation_id)
         self.messages: list[dict] = []  # only ever added to
         self.heard_so_far: list[str] = []  # the homeowner's own words
         self.usage, self.trace = Usage(), []
         self.news: list[str] = []  # facts from our server that the model should hear next turn
         self.on_step: Callable[[dict], None] = lambda step: None  # the chat page listens here
+        self.before_each_call: Callable[[], None] = lambda: None  # may raise to stop the turn
         self.steps = 0
         self.checks_used: list[str] = []  # names of the reply checks that changed something, for finding out why a reply reads as it does
         self.clock = ""  # the hour we last told the model
+
+    def memory(self) -> dict:
+        """What the next message needs besides the messages themselves. Plain data, so it can be saved."""
+        return {"steps": self.steps, "clock": self.clock, "news": self.news, "box": self.box.memory()}
+
+    def pick_up(self, messages: list[dict], memory: dict) -> None:
+        """Goes on with a saved chat, as if it had never left."""
+        self.messages = messages
+        self.heard_so_far = [m["content"] for m in messages if m["role"] == "user" and isinstance(m["content"], str)]
+        if memory:
+            self.steps, self.clock, self.news = memory["steps"], memory["clock"], list(memory["news"])
+            self.box.pick_up(memory["box"], self.heard_so_far)
 
     def tell_booked(self, visit: dict) -> None:
         self.news.append(f"The homeowner tapped Confirm. {visit['pro']} on {visit['starts']} is now booked.")
@@ -73,6 +87,7 @@ class Dispatcher:
         return self._finish("ask", STUCK)
 
     def _ask_model(self):
+        self.before_each_call()
         response = self.client.messages.create(
             model=self.model, max_tokens=8000, system=SYSTEM, tools=definitions(), messages=self.messages,
             cache_control={"type": "ephemeral"}, output_config={"effort": self.effort},
