@@ -424,7 +424,7 @@ def test_an_offer_we_cannot_keep_never_reaches_the_homeowner(store):
     "The AC runs $310 to $515.\n\nI can find a plumber for the toilet.",
 ])
 def test_honest_answers_are_left_alone(fine):
-    from app.agent import keep_honest
+    from app.reply_checks import keep_honest
 
     assert keep_honest(fine) == fine
 
